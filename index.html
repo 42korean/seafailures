@@ -1,0 +1,2284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Rev014: English Main Page, Interactive KPI-to-3D Filtering & 3-Criteria Pivot Analysis -->
+    <title>Crane Failure History Analyzer Rev014</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Plotly.js CDN for Interactive WebGL 3D Charts -->
+    <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+    <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
+    <script src="data/backup_data.js"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .pivot-cell { cursor: pointer; transition: all 0.15s ease-in-out; }
+        .pivot-cell:hover { background-color: #dbeafe !important; transform: scale(1.02); font-weight: bold; color: #1d4ed8; }
+        .sortable-header { cursor: pointer; user-select: none; transition: background-color 0.15s; }
+        .sortable-header:hover { background-color: #cbd5e1; }
+        .detail-sortable { cursor: pointer; user-select: none; transition: background-color 0.15s; }
+        .detail-sortable:hover { background-color: #e2e8f0; }
+
+        .kpi-card { transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
+        .kpi-card:hover { transform: translateY(-2px); }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .shake { animation: shake 0.35s ease-in-out; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen antialiased">
+
+    <!-- ========================================== -->
+    <!-- 0. Custom Toast & Confirmation Modal -->
+    <!-- ========================================== -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+    <div id="customConfirmModal" class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 animate-fade-in">
+            <h3 id="confirmModalTitle" class="text-base font-bold text-slate-800 flex items-center gap-2">⚠️ Confirmation</h3>
+            <p id="confirmModalMessage" class="text-xs text-slate-600 leading-relaxed whitespace-pre-line"></p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="confirmCancelBtn" class="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
+                    Cancel
+                </button>
+                <button id="confirmOkBtn" class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 1. Login View (Initial Lock Screen) -->
+    <!-- ========================================== -->
+    <div id="loginView" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 p-4 transition-opacity duration-300">
+        <div class="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-8 sm:p-10 overflow-hidden">
+            <div class="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 via-indigo-500 to-blue-400"></div>
+
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 text-3xl mb-4 shadow-inner">
+                    🏗️
+                </div>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tight">
+                    Crane Failure History Analyzer
+                </h1>
+                <p class="text-xs font-semibold text-blue-600 uppercase tracking-wider mt-1">
+                    CRANE FAILURE HISTORY ANALYZER Rev014
+                </p>
+                <p class="text-xs text-slate-500 mt-2">
+                    Please enter the administrator password to access the system.
+                </p>
+            </div>
+
+            <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-5">
+                <div>
+                    <label for="loginPassword" class="block text-xs font-bold text-slate-700 mb-2">
+                        Password
+                    </label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <input
+                            type="password"
+                            id="loginPassword"
+                            autocomplete="current-password"
+                            placeholder="Enter your password"
+                            class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all shadow-sm"
+                            required
+                        />
+                        <button
+                            type="button"
+                            onclick="togglePasswordVisibility('loginPassword', 'eyeIconLogin')"
+                            class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                            tabindex="-1"
+                            title="Show/Hide Password"
+                        >
+                            <span id="eyeIconLogin">👁️</span>
+                        </button>
+                    </div>
+                    <div id="capsLockWarning" class="hidden text-[11px] text-amber-600 mt-1 font-medium flex items-center gap-1">
+                        ⚠️ Caps Lock is ON.
+                    </div>
+                </div>
+
+                <div id="loginErrorMsg" class="hidden text-xs bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2.5 rounded-xl font-medium flex items-center gap-2">
+                    <span>❌</span>
+                    <span id="loginErrorText">Incorrect password.</span>
+                </div>
+
+                <div class="flex items-center justify-between text-xs">
+                    <label class="inline-flex items-center gap-2 cursor-pointer text-slate-600">
+                        <input type="checkbox" id="rememberMeCheckbox" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span>Keep me logged in (30 days)</span>
+                    </label>
+                </div>
+
+                <button
+                    type="submit"
+                    class="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-xl text-sm shadow-md hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2"
+                >
+                    <span>Login</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                </button>
+            </form>
+
+            <div class="mt-6 pt-5 border-t border-slate-100 text-center">
+                <button
+                    type="button"
+                    onclick="resetPasswordFromLogin()"
+                    class="text-xs text-slate-400 hover:text-slate-600 underline transition-colors cursor-pointer"
+                >
+                    Forgot password? (Reset to default)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 2. Main Dashboard (Visible after login) -->
+    <!-- ========================================== -->
+    <div id="dashboardView" class="hidden max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- Header -->
+        <header class="mb-5 pb-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-blue-700 flex items-center gap-2 tracking-tight">
+                    🏗️ Crane Failure History Analyzer
+                    <span class="text-xs font-bold bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full">Rev014</span>
+                </h1>
+                <p class="text-sm text-slate-500 mt-1">
+                    Automated High-Frequency Failure Detection, Interactive 3D Analytics & Multi-Criteria Pivot Analysis
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div id="syncStatus" class="text-xs bg-slate-100 text-slate-600 border border-slate-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm">
+                    ☁️ Standby
+                </div>
+                <button
+                    onclick="openChangePasswordModal()"
+                    class="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-2 rounded-xl font-semibold shadow-sm flex items-center gap-1.5 transition-colors"
+                    title="Change Password"
+                >
+                    <span>🔑 Password</span>
+                </button>
+                <button
+                    onclick="handleLogout()"
+                    class="text-xs bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 px-3 py-2 rounded-xl font-semibold shadow-sm flex items-center gap-1.5 transition-colors"
+                    title="Logout"
+                >
+                    <span>🔒 Logout</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Shared Data Loader Bar -->
+        <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 mb-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                        🛠️ Terminal BU:
+                    </span>
+                    <select id="buSelect" onchange="loadCSVByBU()" class="bg-blue-50 border border-blue-300 text-blue-900 rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer min-w-[140px]">
+                        <option value="">-- Select BU --</option>
+                        <option value="BNCT">BNCT</option>
+                        <option value="LCIT">LCIT</option>
+                        <option value="SBCP">SBCP</option>
+                    </select>
+
+                    <label class="text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl border border-blue-200 transition-colors shadow-2xs">
+                        <span>📁 Open Local CSV File</span>
+                        <input type="file" id="localFileInput" accept=".csv" onchange="handleLocalFileUpload(event)" class="hidden">
+                    </label>
+
+                    <button
+                        type="button"
+                        onclick="loadSampleData()"
+                        class="text-xs font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 rounded-xl border border-indigo-200 transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                        title="Generate ~250 realistic crane failure records across 10 weeks"
+                    >
+                        <span>🎲 Load Sample Data</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center">
+                    <span id="activeFileInfo" class="text-xs text-slate-500 font-medium bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                        Selected Data: None (Select BU, open local CSV, or click Load Sample Data)
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Menu Tabs -->
+        <nav class="flex items-center gap-2 mb-6 bg-slate-200/70 p-1.5 rounded-2xl w-full sm:w-fit">
+            <button
+                id="tabBtnMain"
+                onclick="switchTab('main')"
+                class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-blue-700 shadow-sm"
+            >
+                <span>🏠 Main Page</span>
+                <span id="mainAlertBadgeCount" class="hidden text-[11px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-extrabold">0</span>
+            </button>
+            <button
+                id="tabBtnPivot"
+                onclick="switchTab('pivot')"
+                class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/50"
+            >
+                <span>📊 Pivot Analysis</span>
+            </button>
+        </nav>
+
+        <!-- ========================================== -->
+        <!-- TAB 1: MAIN PAGE (100% English) -->
+        <!-- ========================================== -->
+        <section id="mainPageTab" class="space-y-6 animate-fade-in">
+
+            <!-- Empty State -->
+            <div id="mainEmptyState" class="bg-white rounded-3xl border border-dashed border-slate-300 p-10 sm:p-14 text-center shadow-sm">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-50 text-3xl mb-4">📡</div>
+                <h2 class="text-lg font-extrabold text-slate-800">High-Frequency Failure Detection Standby</h2>
+                <p class="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto mt-2 leading-relaxed">
+                    Select a <strong>Terminal BU</strong>, open a <strong>Local CSV File</strong>, or load synthetic sample data above to automatically detect 4-week frequent failures, 8-week recurring patterns, and multi-crane fleet outbreaks in interactive 3D.
+                </p>
+                <div class="mt-6 flex flex-wrap justify-center gap-3">
+                    <button onclick="loadSampleData()" class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-all">
+                        🎲 Load Sample Data (~250 Rows)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Active Main Dashboard Content -->
+            <div id="mainDashboardContent" class="hidden space-y-6">
+
+                <!-- Compact Detection Settings Bar -->
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                        <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+                            🧭 Detection Field Mapping & Condition 3 Parameters
+                        </h3>
+                        <span id="detectedPeriodInfo" class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
+                            Calculating reference window...
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-500 mb-1">Date Column</label>
+                            <select id="mainDateField" onchange="runHighFreqAnalysis()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-500 mb-1">Crane / Equipment Column</label>
+                            <select id="mainCraneField" onchange="runHighFreqAnalysis()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-500 mb-1">Failure Type Column</label>
+                            <select id="mainFailureField" onchange="runHighFreqAnalysis()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-purple-600 mb-1">Cond 3: Window (Weeks)</label>
+                            <select id="cond3PeriodSelect" onchange="runHighFreqAnalysis()" class="w-full bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-purple-900 focus:ring-2 focus:ring-purple-500 focus:outline-none">
+                                <option value="2">Last 2 Weeks</option>
+                                <option value="4" selected>Last 4 Weeks</option>
+                                <option value="8">Last 8 Weeks</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-purple-600 mb-1">Cond 3: Min Cranes</label>
+                            <select id="cond3MinCranes" onchange="runHighFreqAnalysis()" class="w-full bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-purple-900 focus:ring-2 focus:ring-purple-500 focus:outline-none">
+                                <option value="2">2+ Cranes</option>
+                                <option value="3" selected>3+ Cranes</option>
+                                <option value="4">4+ Cranes</option>
+                                <option value="5">5+ Cranes</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-purple-600 mb-1">Cond 3: Min Total Failures</label>
+                            <select id="cond3MinCount" onchange="runHighFreqAnalysis()" class="w-full bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-purple-900 focus:ring-2 focus:ring-purple-500 focus:outline-none">
+                                <option value="3">3+ Failures</option>
+                                <option value="4" selected>4+ Failures</option>
+                                <option value="5">5+ Failures</option>
+                                <option value="6">6+ Failures</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 Interactive Clickable KPI Cards (Filter 3D Visualization & Alert Table) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+                    <!-- Card 1: Condition 1 (Rose/Red) -->
+                    <div id="kpiCardCond1" onclick="setConditionFilter('COND1')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-rose-50/80 p-5 rounded-2xl shadow-sm border-2 border-rose-200 hover:shadow-md flex flex-col justify-between relative">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-rose-700">🚨 Condition 1: Frequent (4W)</span>
+                            <span id="badgeActiveCond1" class="hidden text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
+                        </div>
+                        <div class="mt-3">
+                            <div class="flex items-baseline gap-1.5">
+                                <span id="kpiCond1Count" class="text-3xl font-black text-rose-600">0</span>
+                                <span class="text-xs font-bold text-rose-500">Alerts</span>
+                            </div>
+                            <div class="text-[11px] text-rose-800/80 mt-1 font-medium">Same crane ≥ 3 failures in last 4 weeks</div>
+                        </div>
+                    </div>
+
+                    <!-- Card 2: Condition 2 (Amber/Orange) -->
+                    <div id="kpiCardCond2" onclick="setConditionFilter('COND2')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-amber-50/80 p-5 rounded-2xl shadow-sm border-2 border-amber-200 hover:shadow-md flex flex-col justify-between relative">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-amber-700">⚠️ Condition 2: Recurring (8W + 2W)</span>
+                            <span id="badgeActiveCond2" class="hidden text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
+                        </div>
+                        <div class="mt-3">
+                            <div class="flex items-baseline gap-1.5">
+                                <span id="kpiCond2Count" class="text-3xl font-black text-amber-600">0</span>
+                                <span class="text-xs font-bold text-amber-600">Alerts</span>
+                            </div>
+                            <div class="text-[11px] text-amber-800/80 mt-1 font-medium">Same crane ≥ 3 in 8W & ≥ 1 in last 2W</div>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Condition 3 (Purple/Violet) -->
+                    <div id="kpiCardCond3" onclick="setConditionFilter('COND3')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-purple-50/80 p-5 rounded-2xl shadow-sm border-2 border-purple-200 hover:shadow-md flex flex-col justify-between relative">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-purple-700">🌐 Condition 3: Multi-Crane Widespread</span>
+                            <span id="badgeActiveCond3" class="hidden text-[10px] font-black uppercase tracking-wider bg-purple-600 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
+                        </div>
+                        <div class="mt-3">
+                            <div class="flex items-baseline gap-1.5">
+                                <span id="kpiCond3Count" class="text-3xl font-black text-purple-600">0</span>
+                                <span class="text-xs font-bold text-purple-600">Types</span>
+                            </div>
+                            <div id="kpiCond3Sub" class="text-[11px] text-purple-800/80 mt-1 font-medium">Simultaneous failures across multiple cranes</div>
+                        </div>
+                    </div>
+
+                    <!-- Card 4: Reference Date / Show All (Blue/Slate) -->
+                    <div id="kpiCardAll" onclick="setConditionFilter('ALL')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-blue-50/80 p-5 rounded-2xl shadow-sm border-2 border-blue-500 ring-2 ring-blue-200 hover:shadow-md flex flex-col justify-between relative">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-blue-700">📅 Reference Date (Show All)</span>
+                            <span id="badgeActiveAll" class="text-[10px] font-black uppercase tracking-wider bg-blue-600 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
+                        </div>
+                        <div class="mt-3">
+                            <div id="kpiRefDate" class="text-2xl font-black text-slate-800 tracking-tight">-</div>
+                            <div class="text-[11px] text-blue-700/90 mt-1 font-semibold">Click to view all Conditions (1, 2 & 3)</div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Interactive 3D Visualization Panel (Plotly.js) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-4 sm:p-5 bg-slate-900 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <h2 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+                                    🧊 Interactive 3D Failure Analytics
+                                </h2>
+                                <span id="chartFilterStatusBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/40">
+                                    Showing: All Conditions (1, 2 & 3)
+                                </span>
+                                <button id="chartResetAllBtn" onclick="setConditionFilter('ALL')" class="hidden text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-colors">
+                                    ↺ Reset to All
+                                </button>
+                            </div>
+                            <p class="text-[11px] text-slate-300">
+                                Drag to rotate 360°, scroll to zoom, and <strong>click any 3D marker</strong> to inspect the underlying raw failure records.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="btn3dView1" onclick="switch3DView('map')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm transition-all">
+                                🧊 3D Failure Map
+                            </button>
+                            <button id="btn3dView2" onclick="switch3DView('trend')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">
+                                📈 3D 8-Week Trend
+                            </button>
+                            <button id="btn3dView3" onclick="switch3DView('fleet')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">
+                                🌐 3D Fleet Matrix
+                            </button>
+                            <button onclick="reset3DCamera()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all" title="Reset 3D Camera Angle">
+                                🔄 Reset Camera
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3D Legend Strip -->
+                    <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+                        <div class="flex flex-wrap items-center gap-4">
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span> Condition 1 (4W Frequent)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Condition 2 (8W+2W Recurring)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Condition 3 (Multi-Crane Widespread)</span>
+                        </div>
+                        <span class="text-slate-400">Tip: Click KPI cards above to isolate a single condition in 3D</span>
+                    </div>
+
+                    <!-- Plotly 3D Container -->
+                    <div class="relative w-full h-[460px] sm:h-[520px] bg-white">
+                        <div id="plotly3DChart" class="w-full h-full"></div>
+                        <div id="plotly3DEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-50/90 text-slate-500 p-6 text-center">
+                            <span class="text-3xl mb-2">✅</span>
+                            <p class="text-sm font-bold text-slate-700">No high-frequency alerts match the current filter.</p>
+                            <p class="text-xs text-slate-500 mt-1">Click "Reference Date (Show All)" or adjust Condition 3 parameters above.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detected High-Frequency Failure Summary Table -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-4 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                                📋 Detected High-Frequency Failure Summary
+                            </h3>
+                            <span id="tableFilterBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                                All Conditions
+                            </span>
+                        </div>
+                        <button onclick="exportAlertsAsCSV()" class="text-xs bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
+                            <span>📥 Export Alerts CSV</span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto max-h-[420px] overflow-y-auto custom-scrollbar">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-slate-50 text-slate-700 font-bold sticky top-0 z-10 border-b border-slate-200">
+                                <tr>
+                                    <th class="p-3 whitespace-nowrap">Condition Badge(s)</th>
+                                    <th class="p-3 whitespace-nowrap">Crane / Affected Cranes</th>
+                                    <th class="p-3 whitespace-nowrap">Failure Type</th>
+                                    <th class="p-3 text-center whitespace-nowrap">Last 2W</th>
+                                    <th class="p-3 text-center whitespace-nowrap">Last 4W</th>
+                                    <th class="p-3 text-center whitespace-nowrap">Last 8W</th>
+                                    <th class="p-3 whitespace-nowrap">Latest Date</th>
+                                    <th class="p-3 text-center whitespace-nowrap">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="alertTableBody" class="divide-y divide-slate-100">
+                                <tr>
+                                    <td colspan="8" class="p-6 text-center text-slate-400">Load data to view detected high-frequency failures.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: PIVOT ANALYSIS (Upgraded with 3 Filter Criteria) -->
+        <!-- ========================================== -->
+        <section id="pivotAnalysisTab" class="hidden space-y-6 animate-fade-in">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+
+                <!-- Section 1: Data Filtering (3 Criteria in 3-column grid) -->
+                <div class="border-b border-slate-100 pb-6">
+                    <h2 class="text-base font-bold text-slate-700 mb-4 flex items-center gap-2">
+                        🔍 1. Data Filtering (Multi-condition — 3 Criteria)
+                    </h2>
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+                        <!-- Filter Criteria 1 -->
+                        <div class="flex flex-col gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Filter Criteria 1</label>
+                                <select id="filterFieldSelect1" onchange="updateFilterCheckboxes(1)" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                    <option value="">-- Data load required --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
+                                    <span id="filter1Counter">Conditions (0/0 selected)</span>
+                                    <div class="flex items-center gap-2">
+                                        <button onclick="toggleAllFilters(1, true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
+                                        <span class="text-slate-300">|</span>
+                                        <button onclick="toggleAllFilters(1, false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <input type="text" id="filter1Search" placeholder="Search items..." oninput="filterCheckboxItems(1)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                                </div>
+                                <div id="filterCheckboxContainer1" class="border border-slate-300 rounded-lg bg-white p-2.5 h-32 overflow-y-auto custom-scrollbar flex flex-wrap gap-2 content-start">
+                                    <span class="text-xs text-slate-400 p-1">Items will appear after loading data.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Filter Criteria 2 -->
+                        <div class="flex flex-col gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Filter Criteria 2</label>
+                                <select id="filterFieldSelect2" onchange="updateFilterCheckboxes(2)" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                    <option value="">-- Data load required --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
+                                    <span id="filter2Counter">Conditions (0/0 selected)</span>
+                                    <div class="flex items-center gap-2">
+                                        <button onclick="toggleAllFilters(2, true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
+                                        <span class="text-slate-300">|</span>
+                                        <button onclick="toggleAllFilters(2, false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <input type="text" id="filter2Search" placeholder="Search items..." oninput="filterCheckboxItems(2)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                                </div>
+                                <div id="filterCheckboxContainer2" class="border border-slate-300 rounded-lg bg-white p-2.5 h-32 overflow-y-auto custom-scrollbar flex flex-wrap gap-2 content-start">
+                                    <span class="text-xs text-slate-400 p-1">Items will appear after loading data.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Filter Criteria 3 (NEW in Rev014) -->
+                        <div class="flex flex-col gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div>
+                                <label class="block text-xs font-bold text-indigo-700 mb-1.5">Filter Criteria 3 (Optional)</label>
+                                <select id="filterFieldSelect3" onchange="updateFilterCheckboxes(3)" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                    <option value="">-- Select Field (Optional) --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
+                                    <span id="filter3Counter">Conditions (0/0 selected)</span>
+                                    <div class="flex items-center gap-2">
+                                        <button onclick="toggleAllFilters(3, true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
+                                        <span class="text-slate-300">|</span>
+                                        <button onclick="toggleAllFilters(3, false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <input type="text" id="filter3Search" placeholder="Search items..." oninput="filterCheckboxItems(3)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                                </div>
+                                <div id="filterCheckboxContainer3" class="border border-slate-300 rounded-lg bg-white p-2.5 h-32 overflow-y-auto custom-scrollbar flex flex-wrap gap-2 content-start">
+                                    <span class="text-xs text-slate-400 p-1">Select a 3rd field to enable filtering.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Section 2: Table Configuration -->
+                <div>
+                    <h2 class="text-base font-bold text-slate-700 mb-4 flex items-center gap-2">
+                        ⚙️ 2. Table Configuration
+                    </h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Row Field (Horizontal Axis)</label>
+                            <select id="rowFieldSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                <option value="">-- Select --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Column Field (Vertical Axis)</label>
+                            <select id="colFieldSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                <option value="">-- Select (Optional) --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Target Value Field</label>
+                            <select id="valFieldSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                <option value="">-- Select --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Aggregation Type</label>
+                            <select id="aggTypeSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm font-semibold text-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                <option value="COUNT">Count</option>
+                                <option value="SUM">Sum</option>
+                                <option value="AVERAGE">Average</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 3: Pivot Table Results -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 bg-slate-100 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-slate-800 text-sm">
+                            📊 Query Results <span class="text-xs font-normal text-slate-500 ml-2">(Click values to view details, click headers to sort)</span>
+                        </span>
+                        <span id="pivotSummaryBadge" class="text-xs px-2.5 py-1 bg-blue-100 text-blue-700 rounded-full font-medium hidden"></span>
+                    </div>
+                    <button onclick="downloadPivotAsCSV()" class="text-xs bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
+                        <span>📥 Download Pivot CSV</span>
+                    </button>
+                </div>
+                <div class="overflow-x-auto max-h-[460px] overflow-y-auto custom-scrollbar">
+                    <table id="pivotTable" class="w-full text-xs text-left border-collapse">
+                        <thead id="pivotHead" class="bg-slate-50 text-slate-700 font-semibold sticky top-0 z-10 border-b border-slate-300 shadow-sm">
+                            <tr>
+                                <th class="p-4 text-center text-slate-400 font-normal">The pivot table will be generated automatically after loading data.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pivotBody" class="divide-y divide-slate-100 font-mono"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SHARED DETAIL DATA VIEW SECTION -->
+        <!-- ========================================== -->
+        <div id="detailsSection" class="mt-6 bg-white rounded-2xl shadow-sm border border-indigo-200 overflow-hidden hidden animate-fade-in">
+            <div class="p-4 bg-indigo-50 border-b border-indigo-100 flex flex-wrap justify-between items-center gap-2">
+                <span id="detailsTitle" class="font-bold text-indigo-900 text-sm">🔍 Detail Data View</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="downloadDetailsAsCSV()" class="text-xs bg-white border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-medium px-2.5 py-1 rounded-md shadow-sm transition-colors">
+                        📥 Download Details CSV
+                    </button>
+                    <button onclick="document.getElementById('detailsSection').classList.add('hidden')" class="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-2.5 py-1 rounded-md">
+                        Close ✖
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-3 bg-white border-b border-slate-200 flex flex-col gap-2">
+                <div class="flex justify-between items-center text-xs font-bold text-green-700">
+                    <span>✅ Select Fields to Display</span>
+                    <div class="flex gap-2">
+                        <button onclick="toggleAllDetailFields(true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
+                        <span class="text-slate-300">|</span>
+                        <button onclick="toggleAllDetailFields(false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
+                    </div>
+                </div>
+                <div id="detailFieldCheckboxContainer" class="flex flex-wrap gap-2 content-start max-h-24 overflow-y-auto custom-scrollbar"></div>
+            </div>
+
+            <div class="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar">
+                <table class="w-full text-xs text-left border-collapse whitespace-nowrap">
+                    <thead id="detailsHead" class="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 shadow-sm sticky top-0 z-10"></thead>
+                    <tbody id="detailsBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 3. Change Password Modal Popup -->
+    <!-- ========================================== -->
+    <div id="changePasswordModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 hidden">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    🔑 Change Password
+                </h3>
+                <button onclick="closeChangePasswordModal()" class="text-slate-400 hover:text-slate-600 text-sm">✖</button>
+            </div>
+
+            <form onsubmit="handleSaveNewPassword(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Current Password</label>
+                    <input type="password" id="currentPwInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Enter current password" required />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+                    <input type="password" id="newPwInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Enter new password" required />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+                    <input type="password" id="confirmNewPwInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Re-enter new password" required />
+                </div>
+
+                <div id="changePwMsg" class="hidden text-xs py-1.5 font-medium"></div>
+
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" onclick="resetPasswordToDefault()" class="text-xs text-slate-500 hover:text-rose-600 underline">
+                        Reset to default
+                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeChangePasswordModal()" class="px-3 py-1.5 text-xs text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-3.5 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-700 rounded-lg font-bold shadow-sm">
+                            Save Changes
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 4. Application Scripts -->
+    <!-- ========================================== -->
+    <script>
+        // ==========================================
+        // Global Constants & Application State
+        // ==========================================
+        const DEFAULT_PASSWORD = "admin121";
+        const STORAGE_KEY_CUSTOM_PW = "crane_app_custom_password";
+        const STORAGE_KEY_AUTH_SESSION = "crane_app_auth_session";
+        const STORAGE_KEY_AUTH_REMEMBER = "crane_app_auth_remember";
+
+        const GITHUB_OWNER = "42korean";
+        const GITHUB_REPO = "seafailures";
+
+        const LOCAL_FALLBACK_FILES = {
+            "BNCT": "data/BNCT_20261116_152227.csv",
+            "LCIT": "data/LCIT_20261116_152227.csv",
+            "SBCP": "data/SBCP_20261116_152227.csv"
+        };
+
+        let currentDataRows = [];
+        let currentFields = [];
+        let selectedDetailFields = [];
+        let filteredRowsCache = [];
+        let matrixDataRows = {};
+
+        let pivotSortCol = '';
+        let pivotSortAsc = false;
+
+        let currentDetailRows = [];
+        let currentSortField = '';
+        let currentSortAsc = true;
+
+        // Main Page State
+        let activeTab = 'main';
+        let active3DView = 'map';        // 'map' | 'trend' | 'fleet'
+        let activeConditionFilter = 'ALL'; // 'ALL' | 'COND1' | 'COND2' | 'COND3'
+
+        let analysisResult = {
+            refLabel: '-',
+            mode: 'date',
+            cond1List: [],
+            cond2List: [],
+            cond3List: [],
+            allAlerts: [],
+            recentWeeksLabels: [],
+            cond3Weeks: 4,
+            cond3MinCranes: 3,
+            cond3MinCount: 4
+        };
+
+        // ==========================================
+        // 0. Custom Toast & Confirmation Helpers
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 animate-fade-in ${colors[type] || colors.info}`;
+            toast.innerText = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function showConfirmModal(message, onConfirm, title = '⚠️ Confirmation') {
+            const modal = document.getElementById('customConfirmModal');
+            document.getElementById('confirmModalTitle').innerText = title;
+            document.getElementById('confirmModalMessage').innerText = message;
+            modal.classList.remove('hidden');
+
+            const okBtn = document.getElementById('confirmOkBtn');
+            const cancelBtn = document.getElementById('confirmCancelBtn');
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            okBtn.onclick = () => { cleanup(); if (onConfirm) onConfirm(); };
+            cancelBtn.onclick = () => { cleanup(); };
+        }
+
+        // ==========================================
+        // 1. Authentication & Login Logic
+        // ==========================================
+        function getEffectivePassword() {
+            return localStorage.getItem(STORAGE_KEY_CUSTOM_PW) || DEFAULT_PASSWORD;
+        }
+
+        function isUserAuthenticated() {
+            return sessionStorage.getItem(STORAGE_KEY_AUTH_SESSION) === "true" ||
+                   localStorage.getItem(STORAGE_KEY_AUTH_REMEMBER) === "true";
+        }
+
+        function checkAuthStatusOnLoad() {
+            if (isUserAuthenticated()) showDashboard();
+            else showLoginView();
+        }
+
+        function showDashboard() {
+            document.getElementById('loginView').classList.add('hidden');
+            document.getElementById('dashboardView').classList.remove('hidden');
+            switchTab(activeTab);
+        }
+
+        function showLoginView() {
+            document.getElementById('dashboardView').classList.add('hidden');
+            document.getElementById('loginView').classList.remove('hidden');
+            const pwInput = document.getElementById('loginPassword');
+            if (pwInput) { pwInput.value = ''; setTimeout(() => pwInput.focus(), 100); }
+            hideLoginError();
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const inputPw = document.getElementById('loginPassword').value.trim();
+            const rememberMe = document.getElementById('rememberMeCheckbox').checked;
+            if (inputPw === getEffectivePassword()) {
+                sessionStorage.setItem(STORAGE_KEY_AUTH_SESSION, "true");
+                if (rememberMe) localStorage.setItem(STORAGE_KEY_AUTH_REMEMBER, "true");
+                else localStorage.removeItem(STORAGE_KEY_AUTH_REMEMBER);
+                hideLoginError();
+                showDashboard();
+            } else {
+                showLoginError("Incorrect password. Please try again.");
+                const card = document.querySelector('#loginView > div');
+                card.classList.remove('shake');
+                void card.offsetWidth;
+                card.classList.add('shake');
+                document.getElementById('loginPassword').select();
+            }
+        }
+
+        function showLoginError(msg) {
+            document.getElementById('loginErrorText').innerText = msg;
+            document.getElementById('loginErrorMsg').classList.remove('hidden');
+        }
+
+        function hideLoginError() {
+            const errBox = document.getElementById('loginErrorMsg');
+            if (errBox) errBox.classList.add('hidden');
+        }
+
+        function handleLogout() {
+            showConfirmModal('Are you sure you want to logout?', () => {
+                sessionStorage.removeItem(STORAGE_KEY_AUTH_SESSION);
+                localStorage.removeItem(STORAGE_KEY_AUTH_REMEMBER);
+                showLoginView();
+                showToast('Logged out successfully.', 'info');
+            }, '🔒 Logout');
+        }
+
+        function togglePasswordVisibility(inputId, iconId) {
+            const input = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
+            if (!input) return;
+            if (input.type === 'password') { input.type = 'text'; icon.innerText = '🙈'; }
+            else { input.type = 'password'; icon.innerText = '👁️'; }
+        }
+
+        document.addEventListener('keydown', function(e) {
+            const capsWarning = document.getElementById('capsLockWarning');
+            if (capsWarning && e.getModifierState) {
+                capsWarning.classList.toggle('hidden', !e.getModifierState('CapsLock'));
+            }
+        });
+
+        function openChangePasswordModal() {
+            document.getElementById('currentPwInput').value = '';
+            document.getElementById('newPwInput').value = '';
+            document.getElementById('confirmNewPwInput').value = '';
+            document.getElementById('changePwMsg').className = 'hidden';
+            document.getElementById('changePasswordModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('currentPwInput').focus(), 100);
+        }
+
+        function closeChangePasswordModal() {
+            document.getElementById('changePasswordModal').classList.add('hidden');
+        }
+
+        function handleSaveNewPassword(e) {
+            e.preventDefault();
+            const currentPw = document.getElementById('currentPwInput').value.trim();
+            const newPw = document.getElementById('newPwInput').value.trim();
+            const confirmNewPw = document.getElementById('confirmNewPwInput').value.trim();
+            const msg = document.getElementById('changePwMsg');
+
+            if (currentPw !== getEffectivePassword()) {
+                msg.innerText = '❌ Incorrect current password.';
+                msg.className = 'text-xs py-1.5 font-medium text-rose-600 block';
+                return;
+            }
+            if (!newPw) {
+                msg.innerText = '❌ Please enter a new password.';
+                msg.className = 'text-xs py-1.5 font-medium text-rose-600 block';
+                return;
+            }
+            if (newPw !== confirmNewPw) {
+                msg.innerText = '❌ New password and confirmation do not match.';
+                msg.className = 'text-xs py-1.5 font-medium text-rose-600 block';
+                return;
+            }
+
+            localStorage.setItem(STORAGE_KEY_CUSTOM_PW, newPw);
+            closeChangePasswordModal();
+            showToast('Password has been successfully changed!', 'success');
+        }
+
+        function resetPasswordToDefault() {
+            showConfirmModal('Are you sure you want to reset the password to the default setting?', () => {
+                localStorage.removeItem(STORAGE_KEY_CUSTOM_PW);
+                closeChangePasswordModal();
+                showToast('Password reset to default.', 'info');
+            }, '🔑 Reset Password');
+        }
+
+        function resetPasswordFromLogin() {
+            showConfirmModal('Are you sure you want to reset the password to the default setting?', () => {
+                localStorage.removeItem(STORAGE_KEY_CUSTOM_PW);
+                showToast('Password reset to default. Please log in.', 'info');
+                const pwInput = document.getElementById('loginPassword');
+                if (pwInput) { pwInput.value = ''; pwInput.focus(); }
+                hideLoginError();
+            }, '🔑 Reset Password');
+        }
+
+        // ==========================================
+        // 2. Tab Navigation
+        // ==========================================
+        function switchTab(tabName) {
+            activeTab = tabName;
+            const mainSec = document.getElementById('mainPageTab');
+            const pivotSec = document.getElementById('pivotAnalysisTab');
+            const btnMain = document.getElementById('tabBtnMain');
+            const btnPivot = document.getElementById('tabBtnPivot');
+
+            if (tabName === 'main') {
+                mainSec.classList.remove('hidden');
+                pivotSec.classList.add('hidden');
+                btnMain.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-blue-700 shadow-sm";
+                btnPivot.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/50";
+                if (currentDataRows.length > 0) setTimeout(() => render3DChart(), 50);
+            } else {
+                mainSec.classList.add('hidden');
+                pivotSec.classList.remove('hidden');
+                btnPivot.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-blue-700 shadow-sm";
+                btnMain.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/50";
+            }
+        }
+
+        // ==========================================
+        // 3. Data Loading (GitHub, Backup, Local CSV, Sample Data)
+        // ==========================================
+        function setSyncStatus(status, isError = false, isSuccess = false) {
+            const badge = document.getElementById('syncStatus');
+            badge.innerHTML = status;
+            if (isError) {
+                badge.className = "text-xs bg-rose-50 text-rose-700 border border-rose-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm";
+            } else if (isSuccess) {
+                badge.className = "text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm";
+            } else {
+                badge.className = "text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm animate-pulse";
+            }
+        }
+
+        async function loadCSVByBU() {
+            const bu = document.getElementById('buSelect').value;
+            if (!bu) {
+                document.getElementById('activeFileInfo').innerText = 'Selected Data: None';
+                return;
+            }
+
+            setSyncStatus(`🔄 Searching latest ${bu}...`);
+            document.getElementById('activeFileInfo').innerText = `Downloading ${bu} data...`;
+
+            try {
+                let csvText = null;
+                let loadedFileName = '';
+
+                try {
+                    const apiURL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/`;
+                    const response = await fetch(apiURL);
+                    if (response.ok) {
+                        const files = await response.json();
+                        const targetFiles = files.filter(f => f.name.startsWith(bu) && f.name.toLowerCase().endsWith('.csv'));
+                        if (targetFiles.length > 0) {
+                            targetFiles.sort((a, b) => b.name.localeCompare(a.name));
+                            const latestFile = targetFiles[0];
+                            loadedFileName = latestFile.name;
+                            setSyncStatus(`📥 Downloading [${latestFile.name}]...`);
+                            const rawResponse = await fetch(latestFile.download_url);
+                            if (rawResponse.ok) csvText = await rawResponse.text();
+                        }
+                    }
+                } catch (apiErr) {
+                    console.warn("GitHub API fetch failed, attempting fallback:", apiErr);
+                }
+
+                if (!csvText && window.BACKUP_CSV_DATA && window.BACKUP_CSV_DATA[bu]) {
+                    csvText = window.BACKUP_CSV_DATA[bu].content;
+                    loadedFileName = window.BACKUP_CSV_DATA[bu].filename + ' (Built-in Backup)';
+                }
+
+                if (!csvText && LOCAL_FALLBACK_FILES[bu]) {
+                    setSyncStatus(`📥 Loading local backup [${bu}]...`);
+                    try {
+                        const localResp = await fetch(LOCAL_FALLBACK_FILES[bu]);
+                        if (localResp.ok) {
+                            csvText = await localResp.text();
+                            loadedFileName = LOCAL_FALLBACK_FILES[bu].split('/').pop() + ' (Local Backup)';
+                        }
+                    } catch (e) { console.warn("Local fetch failed:", e); }
+                }
+
+                if (!csvText) throw new Error(`Unable to retrieve CSV data for ${bu}.`);
+
+                onDataLoaded(csvText, loadedFileName);
+            } catch (error) {
+                console.error(error);
+                setSyncStatus(`❌ Error: ${error.message}`, true);
+                document.getElementById('activeFileInfo').innerText = `❌ Error: ${error.message}`;
+                showToast(`Failed to load ${bu}: ${error.message}`, 'error');
+            }
+        }
+
+        function handleLocalFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            setSyncStatus(`📂 Reading [${file.name}]...`);
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('buSelect').value = '';
+                onDataLoaded(e.target.result, `${file.name} (Local)`);
+            };
+            reader.onerror = function() {
+                setSyncStatus(`❌ Failed to read file`, true);
+                showToast('Failed to read local CSV file.', 'error');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // Generate ~250 realistic synthetic crane failure records across 10 weeks
+        function loadSampleData() {
+            const headers = ['Date', 'Week', 'EQ.Group', 'Crane', 'Cat(Lv2)', 'Sub-cat(Lv3)', 'Downtime(Min)', 'Description'];
+            const rows = [headers.join(',')];
+
+            const baseDate = new Date('2026-12-15T09:00:00');
+            const formatDate = (d) => d.toISOString().slice(0, 10);
+            const getWeekStr = (d) => {
+                const start = new Date(d.getFullYear(), 0, 1);
+                const diff = Math.floor((d - start) / 86400000);
+                const wk = Math.ceil((diff + start.getDay() + 1) / 7);
+                return `${d.getFullYear()}-W${String(wk).padStart(2, '0')}`;
+            };
+
+            const addRow = (daysAgo, group, crane, cat, subcat, dt, desc) => {
+                const d = new Date(baseDate.getTime() - daysAgo * 86400000);
+                rows.push([
+                    formatDate(d), getWeekStr(d), group, crane, cat, subcat, dt, `"${desc}"`
+                ].join(','));
+            };
+
+            // 1. Condition 1 & 2 Matches (Same crane >= 3 in 4W & >= 1 in 2W)
+            [1, 6, 13, 21, 26].forEach((d, i) => addRow(d, 'QC', 'QC02', 'Spreader', 'Twistlock Sensor Fault', 40 + i * 5, 'Proximity sensor signal intermittent'));
+            [2, 9, 17, 24].forEach((d, i) => addRow(d, 'RTG', 'RTG03', 'Trolley', 'Trolley Encoder Fault', 55 + i * 5, 'Encoder coupling slippage detected'));
+            [3, 11, 19].forEach((d, i) => addRow(d, 'QC', 'QC05', 'Hoist', 'Hoist Brake Wear', 75 + i * 10, 'Brake lining clearance out of spec'));
+
+            // 2. Condition 1 Only (Same crane >= 3 in 4W, none in last 2W)
+            [16, 20, 25].forEach((d, i) => addRow(d, 'RTG', 'RTG07', 'Power', 'Generator Voltage Drop', 60 + i * 8, 'AVR voltage fluctuation alarm'));
+
+            // 3. Condition 2 Only (Same crane >= 3 in 8W & >= 1 in 2W, but < 3 in 4W)
+            [4, 34, 49].forEach((d, i) => addRow(d, 'QC', 'QC01', 'Boom', 'Boom Limit Switch', 35 + i * 5, 'Limit switch arm misalignment'));
+            [7, 32, 44, 52].forEach((d, i) => addRow(d, 'RTG', 'RTG05', 'Gantry', 'Gantry Skew Alarm', 50 + i * 5, 'Laser skew sensor recalibration required'));
+            [10, 38, 50].forEach((d, i) => addRow(d, 'QC', 'QC06', 'Spreader', 'Flipper Arm Jam', 45 + i * 5, 'Hydraulic actuator seal wear'));
+
+            // 4. Condition 3: Multi-Crane Widespread Outbreaks (Last 4W across 3+ cranes)
+            // Outbreak A: PLC Comm Timeout across 6 cranes
+            [['RTG','RTG01',1], ['RTG','RTG02',3], ['RTG','RTG04',6], ['RTG','RTG06',10], ['RTG','RTG08',14], ['QC','QC04',19], ['RTG','RTG01',22]].forEach(([g, c, d]) => {
+                addRow(d, g, c, 'Control', 'PLC Comm Timeout', 25, 'Wireless AP handoff packet loss');
+            });
+            // Outbreak B: Hydraulic Hose Leak across 5 cranes
+            [['QC','QC01',2], ['QC','QC03',7], ['QC','QC04',12], ['QC','QC07',18], ['QC','QC08',23]].forEach(([g, c, d]) => {
+                addRow(d, g, c, 'Hydraulic', 'Hydraulic Hose Leak', 85, 'High-pressure hose fitting seepage');
+            });
+            // Outbreak C: Inverter Overheat across 4 cranes
+            [['RTG','RTG02',4], ['RTG','RTG04',9], ['RTG','RTG06',16], ['RTG','RTG08',25]].forEach(([g, c, d]) => {
+                addRow(d, g, c, 'Drive', 'Inverter Overheat', 50, 'Cooling fan filter clogged');
+            });
+
+            // 5. Background normal operational failures (~205 rows across 10 weeks)
+            const fleet = [
+                ['QC','QC01'], ['QC','QC02'], ['QC','QC03'], ['QC','QC04'], ['QC','QC05'], ['QC','QC06'], ['QC','QC07'], ['QC','QC08'],
+                ['RTG','RTG01'], ['RTG','RTG02'], ['RTG','RTG03'], ['RTG','RTG04'], ['RTG','RTG05'], ['RTG','RTG06'], ['RTG','RTG07'], ['RTG','RTG08']
+            ];
+            const normalTypes = [
+                ['Lighting', 'Floodlight Failure'], ['HVAC', 'Cabin AC Fault'], ['Power', 'Cable Reel Tension'],
+                ['Gantry', 'Rail Clamp Fault'], ['Trolley', 'Festoon Roller Wear'], ['Spreader', 'Twinlift Sensor'],
+                ['Hoist', 'Wire Rope Guide'], ['Control', 'Joystick Switch Wear'], ['Hydraulic', 'Oil Temp Sensor'],
+                ['Drive', 'Motor Bearing Noise']
+            ];
+
+            for (let i = 0; i < 205; i++) {
+                const [grp, crn] = fleet[(i * 5 + 3) % fleet.length];
+                const [cat, sub] = normalTypes[(i * 7 + 1) % normalTypes.length];
+                const daysAgo = 15 + ((i * 13) % 55); // Spread mostly across weeks 3..10 to avoid accidental Cond1/Cond3 spikes
+                addRow(daysAgo, grp, crn, cat, sub, 20 + (i % 6) * 10, 'Routine maintenance replacement');
+            }
+
+            document.getElementById('buSelect').value = '';
+            onDataLoaded(rows.join('\n'), 'Sample_Crane_Failures_10W.csv (Synthetic)');
+            showToast(`Sample data loaded (${rows.length - 1} rows). Click KPI cards to filter 3D view!`, 'success');
+        }
+
+        function onDataLoaded(csvText, loadedFileName) {
+            parseCSVToData(csvText);
+            setSyncStatus(`✅ [${loadedFileName}] (${currentDataRows.length.toLocaleString()} rows)`, false, true);
+            document.getElementById('activeFileInfo').innerText = `📄 ${loadedFileName} (${currentDataRows.length.toLocaleString()} rows)`;
+            document.getElementById('detailsSection').classList.add('hidden');
+
+            activeConditionFilter = 'ALL';
+            initializePivotConfig();
+            initializeMainPageFields();
+            runHighFreqAnalysis();
+        }
+
+        // ==========================================
+        // 4. CSV Parsing (Handles Quoted Commas & BOM)
+        // ==========================================
+        function parseCSVToData(csvText) {
+            const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim().length > 0);
+            if (lines.length < 2) return;
+
+            const headers = parseCSVLine(lines[0]).map(h => h.trim());
+            currentFields = headers;
+            currentDataRows = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const cols = parseCSVLine(lines[i]);
+                const rowObj = {};
+                headers.forEach((header, idx) => {
+                    let val = cols[idx] !== undefined ? cols[idx].trim() : '';
+                    if (val !== '' && !isNaN(val) && !isNaN(parseFloat(val))) {
+                        rowObj[header] = parseFloat(val);
+                    } else {
+                        rowObj[header] = val;
+                    }
+                });
+                currentDataRows.push(rowObj);
+            }
+            selectedDetailFields = [...currentFields];
+        }
+
+        function parseCSVLine(line) {
+            const result = [];
+            let cur = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const c = line[i];
+                if (c === '"') {
+                    if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+                    else inQuotes = !inQuotes;
+                } else if (c === ',' && !inQuotes) {
+                    result.push(cur);
+                    cur = '';
+                } else {
+                    cur += c;
+                }
+            }
+            result.push(cur);
+            return result;
+        }
+
+        // ==========================================
+        // 5. MAIN PAGE: Auto-Detection & High-Frequency Engine
+        // ==========================================
+        function initializeMainPageFields() {
+            const dateSel = document.getElementById('mainDateField');
+            const craneSel = document.getElementById('mainCraneField');
+            const failSel = document.getElementById('mainFailureField');
+
+            [dateSel, craneSel, failSel].forEach(sel => {
+                sel.innerHTML = '';
+                currentFields.forEach(f => sel.appendChild(new Option(f, f)));
+            });
+
+            const dateMatch = currentFields.find(f => /^(date|start.?date|failure.?date|발생일|일자)$/i.test(f))
+                || currentFields.find(f => /date|발생일/i.test(f))
+                || currentFields.find(f => /week|주차|주치|ww/i.test(f))
+                || currentFields[0];
+
+            const craneMatch = currentFields.find(f => /^(crane|eq\.?id|crane.?no|eq\.?no|equipment|unit|asset)$/i.test(f))
+                || currentFields.find(f => /crane|eq\.?id|장비|호기/i.test(f))
+                || currentFields.find(f => /eq\.?group/i.test(f))
+                || currentFields[1] || currentFields[0];
+
+            const failMatch = currentFields.find(f => /^sub-?cat/i.test(f))
+                || currentFields.find(f => /^cat\(lv2\)/i.test(f))
+                || currentFields.find(f => /failure|fault|cause|고장|원인/i.test(f))
+                || currentFields[2] || currentFields[0];
+
+            if (dateMatch) dateSel.value = dateMatch;
+            if (craneMatch) craneSel.value = craneMatch;
+            if (failMatch) failSel.value = failMatch;
+        }
+
+        function parseDateOrWeekValue(rawVal) {
+            if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+            const str = String(rawVal).trim();
+
+            if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(str)) {
+                const normalized = str.replace(/[/.]/g, '-').slice(0, 10);
+                const d = new Date(normalized + 'T00:00:00');
+                if (!isNaN(d.getTime())) return { type: 'date', ms: d.getTime(), label: normalized };
+            }
+
+            const isoWk = str.match(/^(\d{2,4})[-_ ]?[Ww](\d{1,2})$/);
+            if (isoWk) {
+                let yr = parseInt(isoWk[1], 10);
+                if (yr < 100) yr += 2000;
+                const wk = parseInt(isoWk[2], 10);
+                return { type: 'week', index: yr * 52 + wk, label: `${yr}-W${String(wk).padStart(2, '0')}` };
+            }
+
+            const pureWk = str.match(/^[Ww]?(\d{1,2})(?:주차|주)?$/);
+            if (pureWk) {
+                const wk = parseInt(pureWk[1], 10);
+                if (wk >= 1 && wk <= 53) return { type: 'week', index: wk, label: `W${String(wk).padStart(2, '0')}` };
+            }
+
+            const parsed = Date.parse(str);
+            if (!isNaN(parsed)) {
+                const d = new Date(parsed);
+                return { type: 'date', ms: d.getTime(), label: d.toISOString().slice(0, 10) };
+            }
+            return null;
+        }
+
+        function runHighFreqAnalysis() {
+            if (currentDataRows.length === 0) {
+                document.getElementById('mainEmptyState').classList.remove('hidden');
+                document.getElementById('mainDashboardContent').classList.add('hidden');
+                return;
+            }
+
+            document.getElementById('mainEmptyState').classList.add('hidden');
+            document.getElementById('mainDashboardContent').classList.remove('hidden');
+
+            const dateField = document.getElementById('mainDateField').value;
+            const craneField = document.getElementById('mainCraneField').value;
+            const failField = document.getElementById('mainFailureField').value;
+            const cond3Weeks = parseInt(document.getElementById('cond3PeriodSelect').value, 10) || 4;
+            const cond3MinCranes = parseInt(document.getElementById('cond3MinCranes').value, 10) || 3;
+            const cond3MinCount = parseInt(document.getElementById('cond3MinCount').value, 10) || 4;
+
+            let dateCount = 0, weekCount = 0;
+            const parsedRows = [];
+
+            currentDataRows.forEach(row => {
+                const parsed = parseDateOrWeekValue(row[dateField]);
+                if (!parsed) return;
+                if (parsed.type === 'date') dateCount++;
+                else weekCount++;
+                parsedRows.push({
+                    raw: row,
+                    time: parsed,
+                    crane: String(row[craneField] || '(Unknown)').trim(),
+                    failure: String(row[failField] || '(Unknown)').trim()
+                });
+            });
+
+            if (parsedRows.length === 0) {
+                document.getElementById('detectedPeriodInfo').innerText = '⚠️ No valid date/week values found in selected column.';
+                return;
+            }
+
+            const useDateMode = dateCount >= weekCount;
+            const validRows = parsedRows.filter(r => r.time.type === (useDateMode ? 'date' : 'week'));
+
+            let maxVal = -Infinity;
+            let maxLabel = '';
+            validRows.forEach(r => {
+                const v = useDateMode ? r.time.ms : r.time.index;
+                if (v > maxVal) { maxVal = v; maxLabel = r.time.label; }
+            });
+
+            validRows.forEach(r => {
+                if (useDateMode) {
+                    const diffDays = (maxVal - r.time.ms) / 86400000;
+                    r.weekBucket = Math.floor(diffDays / 7);
+                    r.in2W = diffDays <= 14;
+                    r.in4W = diffDays <= 28;
+                    r.in8W = diffDays <= 56;
+                } else {
+                    const diffWks = maxVal - r.time.index;
+                    r.weekBucket = diffWks;
+                    r.in2W = diffWks < 2;
+                    r.in4W = diffWks < 4;
+                    r.in8W = diffWks < 8;
+                }
+            });
+
+            const pairMap = {};
+            const fleetMap = {};
+
+            validRows.forEach(r => {
+                if (!r.in8W) return;
+                const curVal = useDateMode ? r.time.ms : r.time.index;
+
+                // Per (Crane + Failure) for Condition 1 & 2
+                const pairKey = `${r.crane}|||${r.failure}`;
+                if (!pairMap[pairKey]) {
+                    pairMap[pairKey] = {
+                        crane: r.crane,
+                        failure: r.failure,
+                        rows2W: [], rows4W: [], rows8W: [],
+                        latestLabel: r.time.label,
+                        latestVal: curVal,
+                        weekCounts: [0, 0, 0, 0, 0, 0, 0, 0]
+                    };
+                }
+                const pm = pairMap[pairKey];
+                pm.rows8W.push(r.raw);
+                if (r.in4W) pm.rows4W.push(r.raw);
+                if (r.in2W) pm.rows2W.push(r.raw);
+                if (curVal > pm.latestVal) { pm.latestVal = curVal; pm.latestLabel = r.time.label; }
+                if (r.weekBucket >= 0 && r.weekBucket < 8) pm.weekCounts[7 - r.weekBucket]++;
+
+                // Per (Failure) for Condition 3
+                if (!fleetMap[r.failure]) {
+                    fleetMap[r.failure] = {
+                        failure: r.failure,
+                        cranes2W: new Set(), cranes4W: new Set(), cranes8W: new Set(),
+                        rows2W: [], rows4W: [], rows8W: [],
+                        latestLabel: r.time.label,
+                        latestVal: curVal,
+                        weekCounts: [0, 0, 0, 0, 0, 0, 0, 0]
+                    };
+                }
+                const fm = fleetMap[r.failure];
+                fm.rows8W.push(r.raw);
+                fm.cranes8W.add(r.crane);
+                if (r.in4W) { fm.rows4W.push(r.raw); fm.cranes4W.add(r.crane); }
+                if (r.in2W) { fm.rows2W.push(r.raw); fm.cranes2W.add(r.crane); }
+                if (curVal > fm.latestVal) { fm.latestVal = curVal; fm.latestLabel = r.time.label; }
+                if (r.weekBucket >= 0 && r.weekBucket < 8) fm.weekCounts[7 - r.weekBucket]++;
+            });
+
+            const cond1List = [];
+            const cond2List = [];
+            const pairAlerts = [];
+
+            Object.values(pairMap).forEach(item => {
+                const c2 = item.rows2W.length;
+                const c4 = item.rows4W.length;
+                const c8 = item.rows8W.length;
+                const isCond1 = c4 >= 3;
+                const isCond2 = c8 >= 3 && c2 >= 1;
+
+                if (isCond1 || isCond2) {
+                    const alertObj = {
+                        crane: item.crane,
+                        affectedCranesCount: 1,
+                        cranesList: [item.crane],
+                        failure: item.failure,
+                        c2, c4, c8,
+                        displayCount: isCond1 ? c4 : c8,
+                        isCond1, isCond2, isCond3: false,
+                        latestLabel: item.latestLabel,
+                        rows: isCond2 ? item.rows8W : item.rows4W,
+                        weekCounts: item.weekCounts
+                    };
+                    if (isCond1) cond1List.push(alertObj);
+                    if (isCond2) cond2List.push(alertObj);
+                    pairAlerts.push(alertObj);
+                }
+            });
+
+            const cond3List = [];
+            Object.values(fleetMap).forEach(fm => {
+                const targetCranes = cond3Weeks === 2 ? fm.cranes2W : (cond3Weeks === 4 ? fm.cranes4W : fm.cranes8W);
+                const targetRows = cond3Weeks === 2 ? fm.rows2W : (cond3Weeks === 4 ? fm.rows4W : fm.rows8W);
+
+                if (targetCranes.size >= cond3MinCranes && targetRows.length >= cond3MinCount) {
+                    const cranesArr = [...targetCranes].sort();
+                    cond3List.push({
+                        crane: `Fleet (${cranesArr.length} cranes: ${cranesArr.slice(0, 3).join(', ')}${cranesArr.length > 3 ? '...' : ''})`,
+                        shortCrane: `Fleet (${cranesArr.length})`,
+                        cranesList: cranesArr,
+                        affectedCranesCount: cranesArr.length,
+                        failure: fm.failure,
+                        c2: fm.rows2W.length,
+                        c4: fm.rows4W.length,
+                        c8: fm.rows8W.length,
+                        displayCount: targetRows.length,
+                        isCond1: false, isCond2: false, isCond3: true,
+                        latestLabel: fm.latestLabel,
+                        rows: targetRows,
+                        weekCounts: fm.weekCounts
+                    });
+                }
+            });
+
+            pairAlerts.sort((a, b) => (b.isCond1 + b.isCond2) - (a.isCond1 + a.isCond2) || b.c4 - a.c4 || b.c8 - a.c8);
+            cond1List.sort((a, b) => b.c4 - a.c4 || b.c8 - a.c8);
+            cond2List.sort((a, b) => b.c8 - a.c8 || b.c2 - a.c2);
+            cond3List.sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || b.displayCount - a.displayCount);
+
+            const recentWeeksLabels = [];
+            for (let i = 7; i >= 0; i--) recentWeeksLabels.push(i === 0 ? 'Latest (W-0)' : `W-${i}`);
+
+            analysisResult = {
+                refLabel: maxLabel,
+                mode: useDateMode ? 'date' : 'week',
+                cond1List,
+                cond2List,
+                cond3List,
+                allAlerts: [...pairAlerts, ...cond3List],
+                recentWeeksLabels,
+                cond3Weeks,
+                cond3MinCranes,
+                cond3MinCount
+            };
+
+            updateMainPageKPIs();
+            setConditionFilter(activeConditionFilter);
+        }
+
+        function updateMainPageKPIs() {
+            const { refLabel, cond1List, cond2List, cond3List, allAlerts, cond3Weeks, cond3MinCranes, cond3MinCount } = analysisResult;
+            document.getElementById('kpiRefDate').innerText = refLabel;
+            document.getElementById('detectedPeriodInfo').innerText = `📅 Reference: ${refLabel} | ${currentDataRows.length.toLocaleString()} total rows analyzed`;
+
+            document.getElementById('kpiCond1Count').innerText = cond1List.length;
+            document.getElementById('kpiCond2Count').innerText = cond2List.length;
+            document.getElementById('kpiCond3Count').innerText = cond3List.length;
+            document.getElementById('kpiCond3Sub').innerText = `Last ${cond3Weeks}W · ${cond3MinCranes}+ cranes · ${cond3MinCount}+ failures`;
+
+            const badge = document.getElementById('mainAlertBadgeCount');
+            badge.innerText = allAlerts.length;
+            badge.classList.toggle('hidden', allAlerts.length === 0);
+        }
+
+        // ==========================================
+        // 6. Interactive KPI Filter Control (Synchronizes Cards, 3D Chart & Table)
+        // ==========================================
+        function setConditionFilter(filterKey) {
+            activeConditionFilter = filterKey;
+
+            // Update KPI card active ring & badge styling
+            const cards = {
+                COND1: { el: document.getElementById('kpiCardCond1'), badge: document.getElementById('badgeActiveCond1'), activeCls: 'border-rose-500 ring-2 ring-rose-200 shadow-md', idleCls: 'border-rose-200' },
+                COND2: { el: document.getElementById('kpiCardCond2'), badge: document.getElementById('badgeActiveCond2'), activeCls: 'border-amber-500 ring-2 ring-amber-200 shadow-md', idleCls: 'border-amber-200' },
+                COND3: { el: document.getElementById('kpiCardCond3'), badge: document.getElementById('badgeActiveCond3'), activeCls: 'border-purple-500 ring-2 ring-purple-200 shadow-md', idleCls: 'border-purple-200' },
+                ALL:   { el: document.getElementById('kpiCardAll'),   badge: document.getElementById('badgeActiveAll'),   activeCls: 'border-blue-500 ring-2 ring-blue-200 shadow-md',   idleCls: 'border-slate-200' }
+            };
+
+            Object.entries(cards).forEach(([k, cfg]) => {
+                cfg.el.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200', 'border-amber-500', 'ring-amber-200', 'border-purple-500', 'ring-purple-200', 'border-blue-500', 'ring-blue-200', 'shadow-md', 'border-rose-200', 'border-amber-200', 'border-purple-200', 'border-slate-200');
+                if (k === filterKey) {
+                    cfg.activeCls.split(' ').forEach(c => cfg.el.classList.add(c));
+                    cfg.badge.classList.remove('hidden');
+                } else {
+                    cfg.el.classList.add(cfg.idleCls);
+                    cfg.badge.classList.add('hidden');
+                }
+            });
+
+            // Update Chart & Table status badges
+            const statusMap = {
+                ALL:   { chart: 'Showing: All Conditions (1, 2 & 3)', table: 'All Conditions (1, 2 & 3)', cls: 'bg-blue-500/20 text-blue-200 border-blue-400/40' },
+                COND1: { chart: 'Filtered: Condition 1 Only (4W Frequent)', table: 'Condition 1 Only', cls: 'bg-rose-500/25 text-rose-200 border-rose-400/50' },
+                COND2: { chart: 'Filtered: Condition 2 Only (8W + 2W Recurring)', table: 'Condition 2 Only', cls: 'bg-amber-500/25 text-amber-200 border-amber-400/50' },
+                COND3: { chart: 'Filtered: Condition 3 Only (Multi-Crane Widespread)', table: 'Condition 3 Only', cls: 'bg-purple-500/25 text-purple-200 border-purple-400/50' }
+            };
+
+            const st = statusMap[filterKey] || statusMap.ALL;
+            const chartBadge = document.getElementById('chartFilterStatusBadge');
+            chartBadge.innerText = st.chart;
+            chartBadge.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.cls}`;
+            document.getElementById('chartResetAllBtn').classList.toggle('hidden', filterKey === 'ALL');
+            document.getElementById('tableFilterBadge').innerText = st.table;
+
+            renderAlertTable();
+            render3DChart();
+        }
+
+        function getFilteredAlertsList() {
+            if (activeConditionFilter === 'COND1') return analysisResult.cond1List;
+            if (activeConditionFilter === 'COND2') return analysisResult.cond2List;
+            if (activeConditionFilter === 'COND3') return analysisResult.cond3List;
+            return analysisResult.allAlerts;
+        }
+
+        // ==========================================
+        // 7. Interactive 3D Visualization (Plotly.js)
+        // ==========================================
+        function switch3DView(view) {
+            active3DView = view;
+            const btns = {
+                map: document.getElementById('btn3dView1'),
+                trend: document.getElementById('btn3dView2'),
+                fleet: document.getElementById('btn3dView3')
+            };
+            Object.entries(btns).forEach(([k, btn]) => {
+                btn.className = k === view
+                    ? "px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm transition-all"
+                    : "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all";
+            });
+            render3DChart();
+        }
+
+        function reset3DCamera() {
+            const chartEl = document.getElementById('plotly3DChart');
+            if (chartEl && chartEl.data) {
+                Plotly.relayout(chartEl, {
+                    'scene.camera': { eye: { x: 1.55, y: 1.55, z: 1.1 } }
+                });
+            }
+        }
+
+        function getAlertColor(item) {
+            if (activeConditionFilter === 'COND1') return '#e11d48';
+            if (activeConditionFilter === 'COND2') return '#f59e0b';
+            if (activeConditionFilter === 'COND3') return '#7c3aed';
+            if (item.isCond3) return '#7c3aed';
+            if (item.isCond1) return '#e11d48';
+            return '#f59e0b';
+        }
+
+        function render3DChart() {
+            const chartEl = document.getElementById('plotly3DChart');
+            const emptyEl = document.getElementById('plotly3DEmpty');
+            if (!chartEl) return;
+
+            const items = getFilteredAlertsList();
+            if (!items || items.length === 0) {
+                Plotly.purge(chartEl);
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            let traces = [];
+            let layout = {
+                margin: { l: 0, r: 0, b: 0, t: 10 },
+                paper_bgcolor: '#ffffff',
+                font: { family: 'Inter, sans-serif', size: 11, color: '#334155' },
+                showlegend: false,
+                scene: {
+                    camera: { eye: { x: 1.55, y: 1.55, z: 1.1 } },
+                    xaxis: { backgroundcolor: '#f8fafc', gridcolor: '#e2e8f0', showbackground: true },
+                    yaxis: { backgroundcolor: '#f8fafc', gridcolor: '#e2e8f0', showbackground: true },
+                    zaxis: { backgroundcolor: '#f1f5f9', gridcolor: '#cbd5e1', showbackground: true, rangemode: 'tozero' }
+                }
+            };
+
+            if (active3DView === 'map') {
+                // 3D Failure Map: X = Crane/Fleet, Y = Failure Type, Z = Failure Count
+                const stemX = [], stemY = [], stemZ = [];
+                const topX = [], topY = [], topZ = [], colors = [], sizes = [], texts = [], customData = [];
+
+                items.forEach(it => {
+                    const xLabel = it.isCond3 ? (it.shortCrane || 'Fleet') : it.crane;
+                    const zVal = activeConditionFilter === 'COND1' ? it.c4
+                               : activeConditionFilter === 'COND2' ? it.c8
+                               : it.displayCount;
+
+                    stemX.push(xLabel, xLabel, null);
+                    stemY.push(it.failure, it.failure, null);
+                    stemZ.push(0, zVal, null);
+
+                    topX.push(xLabel);
+                    topY.push(it.failure);
+                    topZ.push(zVal);
+                    colors.push(getAlertColor(it));
+                    sizes.push(Math.min(24, 10 + zVal * 1.8));
+
+                    const condTags = [];
+                    if (it.isCond1) condTags.push('Cond 1 (4W Frequent)');
+                    if (it.isCond2) condTags.push('Cond 2 (8W+2W Recurring)');
+                    if (it.isCond3) condTags.push('Cond 3 (Multi-Crane)');
+
+                    texts.push(
+                        `<b>🏗️ ${it.crane}</b><br>` +
+                        `🔧 Failure: ${it.failure}<br>` +
+                        `🚨 Rule: ${condTags.join(' & ')}<br>` +
+                        `📊 2W: <b>${it.c2}</b> | 4W: <b>${it.c4}</b> | 8W: <b>${it.c8}</b><br>` +
+                        `📅 Latest: ${it.latestLabel}<br><i>(Click to inspect raw records)</i>`
+                    );
+                    customData.push(it);
+                });
+
+                traces.push({
+                    type: 'scatter3d',
+                    mode: 'lines',
+                    x: stemX, y: stemY, z: stemZ,
+                    line: { color: '#94a3b8', width: 5 },
+                    hoverinfo: 'none'
+                });
+
+                traces.push({
+                    type: 'scatter3d',
+                    mode: 'markers+text',
+                    x: topX, y: topY, z: topZ,
+                    text: topZ.map(v => `${v}`),
+                    textposition: 'top center',
+                    textfont: { size: 10, color: '#0f172a', weight: 'bold' },
+                    marker: { size: sizes, color: colors, opacity: 0.95, line: { color: '#ffffff', width: 2 } },
+                    hovertext: texts,
+                    hoverinfo: 'text',
+                    customdata: customData
+                });
+
+                layout.scene.xaxis.title = 'Crane / Fleet';
+                layout.scene.yaxis.title = 'Failure Type';
+                layout.scene.zaxis.title = 'Failure Count';
+
+            } else if (active3DView === 'trend') {
+                // 3D 8-Week Trend: X = Week, Y = Failure Type (with Crane), Z = Weekly Count
+                const wkLabels = analysisResult.recentWeeksLabels;
+                const topItems = items.slice(0, 12);
+
+                topItems.forEach(it => {
+                    const yLabel = `${it.isCond3 ? 'Fleet' : it.crane} | ${it.failure.slice(0, 18)}`;
+                    const color = getAlertColor(it);
+                    const zArr = it.weekCounts || [0,0,0,0,0,0,0,0];
+
+                    traces.push({
+                        type: 'scatter3d',
+                        mode: 'lines+markers',
+                        x: wkLabels,
+                        y: wkLabels.map(() => yLabel),
+                        z: zArr,
+                        line: { color: color, width: 6 },
+                        marker: { size: zArr.map(v => v > 0 ? 7 : 3), color: color, line: { color: '#ffffff', width: 1 } },
+                        hovertext: wkLabels.map((w, wi) =>
+                            `<b>${it.crane}</b><br>Failure: ${it.failure}<br>Week: ${w}<br>Count: <b>${zArr[wi]}</b><br><i>(Click for raw records)</i>`
+                        ),
+                        hoverinfo: 'text',
+                        customdata: wkLabels.map(() => it)
+                    });
+                });
+
+                layout.scene.xaxis.title = 'Week (Last 8 Weeks)';
+                layout.scene.yaxis.title = 'Crane | Failure Type';
+                layout.scene.zaxis.title = 'Weekly Count';
+
+            } else if (active3DView === 'fleet') {
+                // 3D Fleet Matrix: X = Failure Type, Y = Affected Cranes Count, Z = Total Failures
+                const stemX = [], stemY = [], stemZ = [];
+                const topX = [], topY = [], topZ = [], colors = [], sizes = [], texts = [], customData = [];
+
+                items.forEach(it => {
+                    const yCranes = it.affectedCranesCount || 1;
+                    const zCount = it.displayCount;
+
+                    stemX.push(it.failure, it.failure, null);
+                    stemY.push(yCranes, yCranes, null);
+                    stemZ.push(0, zCount, null);
+
+                    topX.push(it.failure);
+                    topY.push(yCranes);
+                    topZ.push(zCount);
+                    colors.push(getAlertColor(it));
+                    sizes.push(Math.min(26, 10 + yCranes * 3));
+
+                    texts.push(
+                        `<b>🌐 ${it.failure}</b><br>` +
+                        `🏗️ Affected Cranes: <b>${yCranes}</b> (${it.cranesList.join(', ')})<br>` +
+                        `📊 Failures: <b>${zCount}</b> (2W: ${it.c2}, 4W: ${it.c4}, 8W: ${it.c8})<br>` +
+                        `📅 Latest: ${it.latestLabel}<br><i>(Click for raw records)</i>`
+                    );
+                    customData.push(it);
+                });
+
+                traces.push({
+                    type: 'scatter3d',
+                    mode: 'lines',
+                    x: stemX, y: stemY, z: stemZ,
+                    line: { color: '#94a3b8', width: 5 },
+                    hoverinfo: 'none'
+                });
+
+                traces.push({
+                    type: 'scatter3d',
+                    mode: 'markers+text',
+                    x: topX, y: topY, z: topZ,
+                    text: topZ.map((v, i) => `${topY[i]}C / ${v}F`),
+                    textposition: 'top center',
+                    textfont: { size: 10, color: '#0f172a', weight: 'bold' },
+                    marker: { size: sizes, color: colors, opacity: 0.92, line: { color: '#ffffff', width: 2 } },
+                    hovertext: texts,
+                    hoverinfo: 'text',
+                    customdata: customData
+                });
+
+                layout.scene.xaxis.title = 'Failure Type';
+                layout.scene.yaxis.title = 'Affected Cranes Count';
+                layout.scene.zaxis.title = 'Total Failures';
+            }
+
+            Plotly.newPlot(chartEl, traces, layout, { responsive: true, displaylogo: false });
+
+            chartEl.on('plotly_click', function(data) {
+                if (data && data.points && data.points.length > 0) {
+                    const pt = data.points[0];
+                    if (pt.customdata && pt.customdata.rows) {
+                        openAlertDetails(pt.customdata);
+                    }
+                }
+            });
+        }
+
+        // ==========================================
+        // 8. Alert Summary Table & Export
+        // ==========================================
+        function renderAlertTable() {
+            const tbody = document.getElementById('alertTableBody');
+            const list = getFilteredAlertsList();
+
+            if (!list || list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">No high-frequency alerts detected for the selected filter.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = list.map((item, idx) => {
+                let badges = '';
+                if (item.isCond1) badges += `<span class="inline-block bg-rose-100 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md font-bold text-[10px] mr-1">🚨 Cond 1 (4W)</span>`;
+                if (item.isCond2) badges += `<span class="inline-block bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md font-bold text-[10px] mr-1">⚠️ Cond 2 (8W+2W)</span>`;
+                if (item.isCond3) badges += `<span class="inline-block bg-purple-100 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-md font-bold text-[10px]">🌐 Cond 3 (Fleet)</span>`;
+
+                return `
+                    <tr class="hover:bg-blue-50/40 transition-colors">
+                        <td class="p-3 whitespace-nowrap">${badges}</td>
+                        <td class="p-3 font-bold text-slate-800">${item.crane}</td>
+                        <td class="p-3 font-semibold text-blue-900">${item.failure}</td>
+                        <td class="p-3 text-center font-mono font-bold ${item.c2 > 0 ? 'text-rose-600' : 'text-slate-400'}">${item.c2}</td>
+                        <td class="p-3 text-center font-mono font-bold ${item.c4 >= 3 ? 'text-rose-700 bg-rose-50/60 rounded' : 'text-slate-700'}">${item.c4}</td>
+                        <td class="p-3 text-center font-mono font-bold text-slate-700">${item.c8}</td>
+                        <td class="p-3 font-mono text-slate-500">${item.latestLabel}</td>
+                        <td class="p-3 text-center">
+                            <button onclick="openAlertDetailsByIndex(${idx})" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold transition-colors">
+                                🔍 Details
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openAlertDetailsByIndex(idx) {
+            const list = getFilteredAlertsList();
+            if (list[idx]) openAlertDetails(list[idx]);
+        }
+
+        function openAlertDetails(alertItem) {
+            if (!alertItem || !alertItem.rows || alertItem.rows.length === 0) {
+                showToast('No detail records available.', 'warning');
+                return;
+            }
+            currentDetailRows = [...alertItem.rows];
+            document.getElementById('detailsTitle').innerText =
+                `🔍 Failure Details: [${alertItem.crane}] ${alertItem.failure} (${currentDetailRows.length} records)`;
+            renderDetailFieldCheckboxes();
+            currentSortField = selectedDetailFields.length > 0 ? selectedDetailFields[0] : '';
+            currentSortAsc = false;
+
+            const detailSec = document.getElementById('detailsSection');
+            detailSec.classList.remove('hidden');
+            renderDetailsTable();
+            detailSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function exportAlertsAsCSV() {
+            const list = getFilteredAlertsList();
+            if (!list || list.length === 0) {
+                showToast('No alerts to export.', 'warning');
+                return;
+            }
+            let csvContent = '\uFEFF';
+            csvContent += '"Conditions","Crane / Affected Cranes","Failure Type","Last 2W","Last 4W","Last 8W","Latest Date"\r\n';
+            list.forEach(item => {
+                const conds = [];
+                if (item.isCond1) conds.push('Cond 1 (4W Frequent)');
+                if (item.isCond2) conds.push('Cond 2 (8W+2W Recurring)');
+                if (item.isCond3) conds.push('Cond 3 (Multi-Crane)');
+                csvContent += [
+                    `"${conds.join('; ')}"`,
+                    `"${String(item.crane).replace(/"/g, '""')}"`,
+                    `"${String(item.failure).replace(/"/g, '""')}"`,
+                    item.c2, item.c4, item.c8,
+                    `"${item.latestLabel}"`
+                ].join(',') + '\r\n';
+            });
+            triggerDownload(csvContent, `Crane_HighFreq_Alerts_${activeConditionFilter}_${new Date().toISOString().slice(0, 10)}.csv`);
+        }
+
+        // ==========================================
+        // 9. PIVOT ANALYSIS (With 3 Filter Criteria)
+        // ==========================================
+        function initializePivotConfig() {
+            populateFieldDropdowns(currentFields);
+
+            const defaultFilter1 = 'Cat(Lv2)';
+            const defaultFilter2 = 'EQ.Group';
+            const defaultCol = 'Sub-cat(Lv3)';
+            const defaultVal = 'Sub-cat(Lv3)';
+            const rowCandidate = currentFields.find(f => f.toLowerCase().includes('week') || f.includes('주차') || f.includes('주치')) || currentFields[1] || currentFields[0];
+
+            const finalFilter1 = currentFields.includes(defaultFilter1) ? defaultFilter1 : currentFields[0];
+            const finalFilter2 = currentFields.includes(defaultFilter2) ? defaultFilter2 : (currentFields.length > 1 ? currentFields[1] : '');
+            const finalCol = currentFields.includes(defaultCol) ? defaultCol : '';
+            const finalVal = currentFields.includes(defaultVal) ? defaultVal : currentFields[0];
+
+            setSelectValue('filterFieldSelect1', finalFilter1);
+            setSelectValue('filterFieldSelect2', finalFilter2);
+            setSelectValue('filterFieldSelect3', ''); // Optional 3rd filter starts unselected
+            setSelectValue('rowFieldSelect', rowCandidate);
+            setSelectValue('colFieldSelect', finalCol);
+            setSelectValue('valFieldSelect', finalVal);
+            setSelectValue('aggTypeSelect', 'COUNT');
+
+            document.getElementById('filter1Search').value = '';
+            document.getElementById('filter2Search').value = '';
+            document.getElementById('filter3Search').value = '';
+
+            updateFilterCheckboxes(1);
+            updateFilterCheckboxes(2);
+            updateFilterCheckboxes(3);
+        }
+
+        function populateFieldDropdowns(fields) {
+            const filterSel1 = document.getElementById('filterFieldSelect1');
+            const filterSel2 = document.getElementById('filterFieldSelect2');
+            const filterSel3 = document.getElementById('filterFieldSelect3');
+            const rowSel = document.getElementById('rowFieldSelect');
+            const colSel = document.getElementById('colFieldSelect');
+            const valSel = document.getElementById('valFieldSelect');
+
+            filterSel1.innerHTML = '<option value="">-- Select Field --</option>';
+            filterSel2.innerHTML = '<option value="">-- Select Field (Optional) --</option>';
+            filterSel3.innerHTML = '<option value="">-- Select Field (Optional) --</option>';
+            rowSel.innerHTML = '<option value="">-- Select --</option>';
+            colSel.innerHTML = '<option value="">-- (No Vertical Axis) --</option>';
+            valSel.innerHTML = '<option value="">-- Select --</option>';
+
+            fields.forEach(f => {
+                filterSel1.appendChild(new Option(f, f));
+                filterSel2.appendChild(new Option(f, f));
+                filterSel3.appendChild(new Option(f, f));
+                rowSel.appendChild(new Option(f, f));
+                colSel.appendChild(new Option(f, f));
+                valSel.appendChild(new Option(f, f));
+            });
+        }
+
+        function setSelectValue(id, val) {
+            const el = document.getElementById(id);
+            if ([...el.options].some(o => o.value === val)) el.value = val;
+        }
+
+        function updateFilterCheckboxes(filterNum) {
+            const filterField = document.getElementById(`filterFieldSelect${filterNum}`).value;
+            const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
+            const counter = document.getElementById(`filter${filterNum}Counter`);
+            const searchInput = document.getElementById(`filter${filterNum}Search`);
+            if (searchInput) searchInput.value = '';
+
+            if (!filterField || currentDataRows.length === 0) {
+                container.innerHTML = `<span class="text-xs text-slate-400 p-1">${filterNum === 3 ? 'Select a 3rd field to enable filtering.' : 'Please select a field.'}</span>`;
+                if (counter) counter.innerText = 'Conditions (0/0 selected)';
+                resetPivotSortAndGenerate();
+                return;
+            }
+
+            const uniqueValues = new Set();
+            currentDataRows.forEach(row => {
+                const val = (row[filterField] !== undefined && row[filterField] !== '') ? row[filterField] : '(Empty)';
+                uniqueValues.add(String(val));
+            });
+
+            const sortedValues = [...uniqueValues].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            container.innerHTML = '';
+            sortedValues.forEach(val => {
+                const safeVal = val.replace(/"/g, '&quot;');
+                const label = document.createElement('label');
+                label.className = "filter-item inline-flex items-center gap-1.5 bg-white border border-slate-200 px-2.5 py-1 rounded-md cursor-pointer hover:bg-blue-50 transition-colors shadow-2xs";
+                label.setAttribute('data-val', val.toLowerCase());
+                label.innerHTML = `
+                    <input type="checkbox" value="${safeVal}" checked onchange="handleCheckboxChange(${filterNum})" class="w-3 h-3 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                    <span class="text-[11px] font-medium text-slate-700 select-none">${val}</span>
+                `;
+                container.appendChild(label);
+            });
+
+            updateFilterCounter(filterNum);
+            resetPivotSortAndGenerate();
+        }
+
+        function handleCheckboxChange(filterNum) {
+            updateFilterCounter(filterNum);
+            applyFiltersAndGeneratePivot();
+        }
+
+        function updateFilterCounter(filterNum) {
+            const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
+            const counter = document.getElementById(`filter${filterNum}Counter`);
+            if (!container || !counter) return;
+            const allCheckboxes = container.querySelectorAll('input[type="checkbox"]');
+            const checkedBoxes = container.querySelectorAll('input[type="checkbox"]:checked');
+            counter.innerText = `Conditions (${checkedBoxes.length}/${allCheckboxes.length} selected)`;
+        }
+
+        function toggleAllFilters(filterNum, check) {
+            const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
+            container.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = check);
+            updateFilterCounter(filterNum);
+            applyFiltersAndGeneratePivot();
+        }
+
+        function filterCheckboxItems(filterNum) {
+            const term = document.getElementById(`filter${filterNum}Search`).value.toLowerCase().trim();
+            const items = document.getElementById(`filterCheckboxContainer${filterNum}`).querySelectorAll('.filter-item');
+            items.forEach(item => {
+                const val = item.getAttribute('data-val') || '';
+                item.classList.toggle('hidden', term && !val.includes(term));
+            });
+        }
+
+        function applyFiltersAndGeneratePivot() {
+            let targetData = currentDataRows;
+
+            // Combine Filter Criteria 1, 2, and 3 with logical AND
+            for (let fNum = 1; fNum <= 3; fNum++) {
+                const field = document.getElementById(`filterFieldSelect${fNum}`).value;
+                if (field) {
+                    const checkedVals = Array.from(
+                        document.getElementById(`filterCheckboxContainer${fNum}`).querySelectorAll('input[type="checkbox"]:checked')
+                    ).map(cb => cb.value);
+                    targetData = targetData.filter(row =>
+                        checkedVals.includes(String(row[field] !== undefined && row[field] !== '' ? row[field] : '(Empty)'))
+                    );
+                }
+            }
+
+            filteredRowsCache = targetData;
+            generatePivotTable();
+        }
+
+        function resetPivotSortAndGenerate() {
+            pivotSortCol = '';
+            pivotSortAsc = false;
+            applyFiltersAndGeneratePivot();
+        }
+
+        function sortPivotTable(colKey) {
+            if (pivotSortCol === colKey) pivotSortAsc = !pivotSortAsc;
+            else { pivotSortCol = colKey; pivotSortAsc = false; }
+            generatePivotTable();
+        }
+
+        function generatePivotTable() {
+            const rowField = document.getElementById('rowFieldSelect').value;
+            const colField = document.getElementById('colFieldSelect').value;
+            const valField = document.getElementById('valFieldSelect').value;
+            const aggType = document.getElementById('aggTypeSelect').value;
+
+            const tableHead = document.getElementById('pivotHead');
+            const tableBody = document.getElementById('pivotBody');
+            const badge = document.getElementById('pivotSummaryBadge');
+
+            if (!rowField || !valField) {
+                tableHead.innerHTML = `<tr><th class="p-4 text-center text-slate-400 font-normal">Please select Row and Value fields.</th></tr>`;
+                tableBody.innerHTML = '';
+                badge.classList.add('hidden');
+                return;
+            }
+            if (filteredRowsCache.length === 0) {
+                tableHead.innerHTML = `<tr><th class="p-4 text-center text-slate-400 font-normal">No data matches the selected filter criteria.</th></tr>`;
+                tableBody.innerHTML = '';
+                badge.classList.add('hidden');
+                return;
+            }
+
+            const rowKeysSet = new Set();
+            const colKeysSet = new Set();
+            matrixDataRows = {};
+
+            filteredRowsCache.forEach(row => {
+                rowKeysSet.add(String(row[rowField] !== undefined && row[rowField] !== '' ? row[rowField] : '(Empty)'));
+                if (colField) colKeysSet.add(String(row[colField] !== undefined && row[colField] !== '' ? row[colField] : '(Empty)'));
+            });
+
+            let rowKeys = [...rowKeysSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            const colKeys = colField ? [...colKeysSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : ['Value'];
+
+            const matrix = {};
+            const rowTotalCache = {};
+
+            rowKeys.forEach(r => {
+                matrix[r] = {}; rowTotalCache[r] = [];
+                matrixDataRows[r] = { '__ROW_TOTAL__': [] };
+                colKeys.forEach(c => { matrix[r][c] = []; matrixDataRows[r][c] = []; });
+            });
+            matrixDataRows['__COL_TOTAL__'] = {};
+            colKeys.forEach(c => { matrixDataRows['__COL_TOTAL__'][c] = []; });
+            matrixDataRows['__GRAND_TOTAL__'] = [];
+
+            filteredRowsCache.forEach(row => {
+                const rVal = String(row[rowField] !== undefined && row[rowField] !== '' ? row[rowField] : '(Empty)');
+                const cVal = colField ? String(row[colField] !== undefined && row[colField] !== '' ? row[colField] : '(Empty)') : 'Value';
+                const rawNum = parseFloat(row[valField]);
+                const numVal = !isNaN(rawNum) ? rawNum : 1;
+
+                if (matrix[rVal] && matrix[rVal][cVal]) {
+                    matrix[rVal][cVal].push(numVal);
+                    rowTotalCache[rVal].push(numVal);
+                    matrixDataRows[rVal][cVal].push(row);
+                    matrixDataRows[rVal]['__ROW_TOTAL__'].push(row);
+                    matrixDataRows['__COL_TOTAL__'][cVal].push(row);
+                    matrixDataRows['__GRAND_TOTAL__'].push(row);
+                }
+            });
+
+            function calcAggregate(arr) {
+                if (!arr || arr.length === 0) return 0;
+                if (aggType === 'COUNT') return arr.length;
+                if (aggType === 'SUM') return arr.reduce((acc, v) => acc + v, 0);
+                if (aggType === 'AVERAGE') return arr.reduce((acc, v) => acc + v, 0) / arr.length;
+                return 0;
+            }
+
+            if (pivotSortCol) {
+                rowKeys.sort((a, b) => {
+                    let valA = 0, valB = 0;
+                    if (pivotSortCol === '__ROW_TOTAL__') {
+                        valA = calcAggregate(rowTotalCache[a]);
+                        valB = calcAggregate(rowTotalCache[b]);
+                    } else if (matrix[a][pivotSortCol] && matrix[b][pivotSortCol]) {
+                        valA = calcAggregate(matrix[a][pivotSortCol]);
+                        valB = calcAggregate(matrix[b][pivotSortCol]);
+                    }
+                    return pivotSortAsc ? valA - valB : valB - valA;
+                });
+            }
+
+            let headHTML = `<tr><th class="p-3 bg-slate-200 border border-slate-300 text-slate-800 font-bold sticky left-0 z-20 min-w-[140px] shadow-sm">${rowField} \\ ${colField || 'Summary'}</th>`;
+            colKeys.forEach(c => {
+                const sortIcon = pivotSortCol === c ? (pivotSortAsc ? '▲' : '▼') : '';
+                headHTML += `<th onclick="sortPivotTable('${c.replace(/'/g, "\\'")}')" class="p-3 border border-slate-300 text-center font-bold text-slate-700 bg-slate-100 min-w-[90px] sortable-header" title="Click to sort">${c} <span class="text-blue-500 text-[10px] ml-0.5">${sortIcon}</span></th>`;
+            });
+            const rowTotalIcon = pivotSortCol === '__ROW_TOTAL__' ? (pivotSortAsc ? '▲' : '▼') : '';
+            headHTML += `<th onclick="sortPivotTable('__ROW_TOTAL__')" class="p-3 border border-slate-300 text-center font-bold text-blue-900 bg-blue-100 min-w-[100px] sortable-header">Row Total <span class="text-blue-600 text-[10px] ml-0.5">${rowTotalIcon}</span></th></tr>`;
+            tableHead.innerHTML = headHTML;
+
+            const colTotals = {};
+            colKeys.forEach(c => { colTotals[c] = []; });
+            let grandTotalList = [];
+            let bodyHTML = `<tr class="bg-blue-50/90 font-bold border-b-2 border-slate-300 shadow-sm"><td class="p-3 text-slate-900 sticky left-0 bg-blue-100/90 border border-slate-300 text-center z-10">Grand Total</td>`;
+
+            colKeys.forEach(c => {
+                rowKeys.forEach(r => {
+                    colTotals[c].push(...matrix[r][c]);
+                    grandTotalList.push(...matrix[r][c]);
+                });
+                const colAgg = calcAggregate(colTotals[c]);
+                const displayColAgg = colAgg === 0 ? '-' : (aggType === 'AVERAGE' ? colAgg.toFixed(1) : colAgg.toLocaleString());
+                bodyHTML += `<td onclick="showDetails('__COL_TOTAL__', '${c.replace(/'/g, "\\'")}')" class="p-3 text-right text-blue-900 border border-slate-300 pivot-cell font-semibold">${displayColAgg}</td>`;
+            });
+            const grandTotalAgg = calcAggregate(grandTotalList);
+            const displayGrandTotal = grandTotalAgg === 0 ? '-' : (aggType === 'AVERAGE' ? grandTotalAgg.toFixed(1) : grandTotalAgg.toLocaleString());
+            bodyHTML += `<td onclick="showDetails('__GRAND_TOTAL__', null)" class="p-3 text-right text-blue-950 bg-blue-200 border border-slate-300 pivot-cell font-black">${displayGrandTotal}</td></tr>`;
+
+            rowKeys.forEach(r => {
+                const safeR = r.replace(/'/g, "\\'");
+                bodyHTML += `<tr class="hover:bg-blue-50/40 transition-colors"><td class="p-2.5 font-semibold text-slate-800 bg-white border border-slate-200 sticky left-0 z-10">${r}</td>`;
+                colKeys.forEach(c => {
+                    const safeC = c.replace(/'/g, "\\'");
+                    const val = calcAggregate(matrix[r][c]);
+                    const displayVal = val === 0 ? '-' : (aggType === 'AVERAGE' ? val.toFixed(1) : val.toLocaleString());
+                    bodyHTML += `<td onclick="showDetails('${safeR}', '${safeC}')" class="p-2.5 text-right border border-slate-200 text-slate-700 pivot-cell">${displayVal}</td>`;
+                });
+                const rowAgg = calcAggregate(rowTotalCache[r]);
+                const displayRowAgg = rowAgg === 0 ? '-' : (aggType === 'AVERAGE' ? rowAgg.toFixed(1) : rowAgg.toLocaleString());
+                bodyHTML += `<td onclick="showDetails('${safeR}', '__ROW_TOTAL__')" class="p-2.5 text-right font-bold text-blue-900 bg-slate-50 border border-slate-200 pivot-cell">${displayRowAgg}</td></tr>`;
+            });
+
+            tableBody.innerHTML = bodyHTML;
+            badge.innerText = `Summary: [${valField}] ${aggType} | Total ${filteredRowsCache.length.toLocaleString()} rows`;
+            badge.classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 10. Detail Data View & CSV Exports
+        // ==========================================
+        function showDetails(rowKey, colKey) {
+            let targetData = [];
+            let desc = '';
+            if (rowKey === '__GRAND_TOTAL__') { targetData = matrixDataRows['__GRAND_TOTAL__']; desc = 'Grand Total (All)'; }
+            else if (rowKey === '__COL_TOTAL__') { targetData = matrixDataRows['__COL_TOTAL__'][colKey]; desc = `[Col Total] ${colKey}`; }
+            else if (colKey === '__ROW_TOTAL__') { targetData = matrixDataRows[rowKey]['__ROW_TOTAL__']; desc = `[Row Total] ${rowKey}`; }
+            else { targetData = matrixDataRows[rowKey][colKey]; desc = `[${rowKey} / ${colKey}]`; }
+
+            if (!targetData || targetData.length === 0) {
+                showToast('No detail data available for this item.', 'warning');
+                return;
+            }
+
+            currentDetailRows = [...targetData];
+            document.getElementById('detailsTitle').innerText = `🔍 Detail Data: ${desc} (Total ${currentDetailRows.length.toLocaleString()} items)`;
+            renderDetailFieldCheckboxes();
+            currentSortField = selectedDetailFields.length > 0 ? selectedDetailFields[0] : '';
+            currentSortAsc = true;
+
+            const detailSec = document.getElementById('detailsSection');
+            detailSec.classList.remove('hidden');
+            renderDetailsTable();
+            detailSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function renderDetailFieldCheckboxes() {
+            const container = document.getElementById('detailFieldCheckboxContainer');
+            container.innerHTML = '';
+            currentFields.forEach(field => {
+                const isChecked = selectedDetailFields.includes(field) ? 'checked' : '';
+                const safeFieldVal = field.replace(/"/g, '&quot;');
+                const label = document.createElement('label');
+                label.className = "inline-flex items-center gap-1.5 bg-blue-50/70 border border-blue-200 px-2.5 py-1 rounded-md cursor-pointer hover:bg-blue-100 transition-colors";
+                label.innerHTML = `
+                    <input type="checkbox" value="${safeFieldVal}" ${isChecked} onchange="updateSelectedDetailFields()" class="w-3 h-3 text-blue-600 rounded border-blue-300 focus:ring-blue-500 cursor-pointer">
+                    <span class="text-[11px] font-medium text-blue-900 select-none">${field}</span>
+                `;
+                container.appendChild(label);
+            });
+        }
+
+        function toggleAllDetailFields(check) {
+            document.getElementById('detailFieldCheckboxContainer').querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = check);
+            updateSelectedDetailFields();
+        }
+
+        function updateSelectedDetailFields() {
+            selectedDetailFields = Array.from(document.getElementById('detailFieldCheckboxContainer').querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+            renderDetailsTable();
+        }
+
+        function renderDetailsTable() {
+            const thead = document.getElementById('detailsHead');
+            const tbody = document.getElementById('detailsBody');
+
+            let headHTML = '<tr>';
+            selectedDetailFields.forEach(field => {
+                const sortIcon = currentSortField === field ? (currentSortAsc ? '▲' : '▼') : '↕';
+                const textColor = currentSortField === field ? 'text-blue-600 font-bold' : 'text-slate-400';
+                const safeFieldArg = field.replace(/'/g, "\\'");
+                headHTML += `<th onclick="sortDetails('${safeFieldArg}')" class="p-3 detail-sortable whitespace-nowrap min-w-[80px]">${field} <span class="${textColor} text-[10px] ml-1">${sortIcon}</span></th>`;
+            });
+            headHTML += '</tr>';
+            thead.innerHTML = headHTML;
+
+            tbody.innerHTML = currentDetailRows.map(row => {
+                let rowHTML = '<tr class="hover:bg-slate-50 transition-colors">';
+                selectedDetailFields.forEach(field => {
+                    const val = row[field] !== undefined && row[field] !== null ? row[field] : '';
+                    rowHTML += `<td class="p-2.5 border-b border-slate-100 text-slate-700 whitespace-nowrap">${val}</td>`;
+                });
+                rowHTML += '</tr>';
+                return rowHTML;
+            }).join('');
+        }
+
+        function sortDetails(field) {
+            if (currentSortField === field) currentSortAsc = !currentSortAsc;
+            else { currentSortField = field; currentSortAsc = true; }
+
+            currentDetailRows.sort((a, b) => {
+                let valA = a[field] !== undefined && a[field] !== null ? a[field] : '';
+                let valB = b[field] !== undefined && b[field] !== null ? b[field] : '';
+
+                const isDateStrA = typeof valA === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valA);
+                const isDateStrB = typeof valB === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valB);
+
+                if (isDateStrA || isDateStrB) {
+                    const timeA = new Date(valA).getTime() || 0;
+                    const timeB = new Date(valB).getTime() || 0;
+                    return currentSortAsc ? timeA - timeB : timeB - timeA;
+                }
+                if (typeof valA === 'number' && typeof valB === 'number') {
+                    return currentSortAsc ? valA - valB : valB - valA;
+                }
+                return currentSortAsc
+                    ? String(valA).localeCompare(String(valB), undefined, { numeric: true })
+                    : String(valB).localeCompare(String(valA), undefined, { numeric: true });
+            });
+            renderDetailsTable();
+        }
+
+        function downloadPivotAsCSV() {
+            const table = document.getElementById('pivotTable');
+            if (!table || table.rows.length <= 1) {
+                showToast('No pivot table data to export.', 'warning');
+                return;
+            }
+            let csvContent = '\uFEFF';
+            for (let r of table.rows) {
+                let rowData = [];
+                for (let c of r.cells) rowData.push(`"${c.innerText.replace(/"/g, '""')}"`);
+                csvContent += rowData.join(',') + '\r\n';
+            }
+            triggerDownload(csvContent, `Crane_Pivot_${new Date().toISOString().slice(0, 10)}.csv`);
+        }
+
+        function downloadDetailsAsCSV() {
+            if (!currentDetailRows || currentDetailRows.length === 0) {
+                showToast('No detail data to export.', 'warning');
+                return;
+            }
+            let csvContent = '\uFEFF';
+            csvContent += selectedDetailFields.map(f => `"${f.replace(/"/g, '""')}"`).join(',') + '\r\n';
+            currentDetailRows.forEach(row => {
+                const line = selectedDetailFields.map(f => `"${String(row[f] !== undefined && row[f] !== null ? row[f] : '').replace(/"/g, '""')}"`).join(',');
+                csvContent += line + '\r\n';
+            });
+            triggerDownload(csvContent, `Crane_Details_${new Date().toISOString().slice(0, 10)}.csv`);
+        }
+
+        function triggerDownload(content, filename) {
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // ==========================================
+        // 11. App Initialization
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            checkAuthStatusOnLoad();
+        });
+    </script>
+</body>
+</html>
