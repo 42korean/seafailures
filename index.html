@@ -3,611 +3,453 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Rev014: English Main Page, Interactive KPI-to-3D Filtering & 3-Criteria Pivot Analysis -->
-    <title>Crane Failure History Analyzer Rev014</title>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Plotly.js CDN for Interactive WebGL 3D Charts -->
-    <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+    <!-- Rev015: UI redesign of Rev014 (same detection / pivot logic, 2D charts) -->
+    <title>Crane Failure History Analyzer Rev015</title>
     <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
     <script src="data/backup_data.js"></script>
-    <!-- Inter Font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
     <style>
-        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        .pivot-cell { cursor: pointer; transition: all 0.15s ease-in-out; }
-        .pivot-cell:hover { background-color: #dbeafe !important; transform: scale(1.02); font-weight: bold; color: #1d4ed8; }
-        .sortable-header { cursor: pointer; user-select: none; transition: background-color 0.15s; }
-        .sortable-header:hover { background-color: #cbd5e1; }
-        .detail-sortable { cursor: pointer; user-select: none; transition: background-color 0.15s; }
-        .detail-sortable:hover { background-color: #e2e8f0; }
-
-        .kpi-card { transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
-        .kpi-card:hover { transform: translateY(-2px); }
-
-        @keyframes shake {
-            0%, 100% { transform: translateX(0); }
-            20%, 60% { transform: translateX(-6px); }
-            40%, 80% { transform: translateX(6px); }
+        :root {
+            --bg: #f4f5f7; --surface: #ffffff; --subtle: #f9fafb;
+            --line: #e8ebee; --line-strong: #d5dade;
+            --text: #191f28; --text-2: #4e5968; --text-3: #6b7684;
+            --blue: #2272eb; --blue-hover: #1b64da; --blue-soft: #ebf3fe;
+            --c1: #e5484d; --c2: #f08c00; --c3: #7c5cfc;
+            --r1: #1651b0; --r2: #3b82f0; --r3: #7aaef5;
+            --good: #0f8a5f; --bad: #d92d36;
         }
-        .shake { animation: shake 0.35s ease-in-out; }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(6px); }
-            to { opacity: 1; transform: translateY(0); }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        .hidden { display: none !important; }
+        body {
+            font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+            background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+            -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
         }
-        .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+        button, input, select { font: inherit; color: inherit; }
+        button { cursor: pointer; }
+        :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+        h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+        h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+        .muted { color: var(--text-3); font-size: 13px; }
+
+        /* ---------- controls ---------- */
+        .btn { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+        .btn:hover { background: var(--subtle); color: var(--text); }
+        .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+        .btn-primary:hover { background: var(--blue-hover); color: #fff; }
+        .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
+        .btn-link { background: none; border: 0; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--blue); }
+        .btn-link.quiet { color: var(--text-3); }
+        .input, select { height: 36px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 0 10px; font-size: 13px; min-width: 0; }
+        input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--blue); flex: none; }
+        .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); margin-bottom: 6px; }
+        .check-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-2); }
+
+        /* ---------- app shell ---------- */
+        #dashboardView { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+        .side { background: var(--surface); border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; }
+        .brand { padding: 0 10px; }
+        .brand strong { display: block; font-size: 15px; letter-spacing: -0.02em; }
+        .brand span { font-size: 12px; color: var(--text-3); }
+        .side nav { display: flex; flex-direction: column; gap: 4px; }
+        .nav-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: none; font-size: 14px; font-weight: 600; color: var(--text-2); text-align: left; }
+        .nav-item:hover { background: var(--subtle); }
+        .nav-item.active { background: var(--blue-soft); color: var(--blue-hover); }
+        .count-pill { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #fdecec; color: var(--bad); }
+        .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
+        .side-foot .nav-item { font-size: 13px; font-weight: 500; color: var(--text-3); }
+        .main { padding: 24px 28px 48px; min-width: 0; max-width: 1400px; width: 100%; }
+
+        .topbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+        .source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .source select { width: 150px; }
+        .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 4px; }
+        #syncStatus { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+        #syncStatus::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #b0b8c1; }
+        #syncStatus.busy { color: var(--blue); } #syncStatus.busy::before { background: var(--blue); }
+        #syncStatus.ok { color: var(--good); } #syncStatus.ok::before { background: var(--good); }
+        #syncStatus.err { color: var(--bad); } #syncStatus.err::before { background: var(--bad); }
+
+        .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+        .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+        .card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .card-body { padding: 20px; }
+        .stack { display: flex; flex-direction: column; gap: 16px; }
+        .empty { padding: 56px 20px; text-align: center; color: var(--text-3); }
+        .empty h2 { color: var(--text); margin-bottom: 6px; }
+        .empty p { max-width: 460px; margin: 0 auto; font-size: 13px; }
+        .empty .btn { margin-top: 20px; }
+
+        /* ---------- settings ---------- */
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+        #settingsPanel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; padding: 18px 20px; }
+
+        /* ---------- KPI cards ---------- */
+        .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+        .kpi { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+        .kpi:hover { border-color: var(--line-strong); }
+        .kpi.active { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+        .kpi-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+        .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+        .kpi-value { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
+        .kpi-value small { font-size: 13px; font-weight: 500; color: var(--text-3); margin-left: 4px; letter-spacing: 0; }
+        .kpi-desc { font-size: 12px; color: var(--text-3); }
+
+        /* ---------- badges ---------- */
+        .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #f2f4f6; color: var(--text-2); white-space: nowrap; }
+        .badge.c1 { background: #fdecec; } .badge.c2 { background: #fff3e0; } .badge.c3 { background: #f0ecff; }
+        .badge.c1 .dot, .dot.c1 { background: var(--c1); }
+        .badge.c2 .dot, .dot.c2 { background: var(--c2); }
+        .badge.c3 .dot, .dot.c3 { background: var(--c3); }
+        .badge .dot { width: 6px; height: 6px; }
+        .badges { display: flex; gap: 4px; }
+
+        /* ---------- charts ---------- */
+        .seg { display: inline-flex; background: #f2f4f6; border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+        .seg button { border: 0; background: none; padding: 5px 14px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--text-3); }
+        .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .chart-help { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 14px; }
+        .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-2); }
+        .legend span { display: inline-flex; align-items: center; gap: 6px; }
+        .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+        .chart-row { display: grid; align-items: center; gap: 16px; width: 100%; padding: 8px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+        button.chart-row:hover { background: var(--subtle); }
+        .chart-row.colhead { font-size: 12px; font-weight: 600; color: var(--text-3); padding-top: 0; }
+        .row-name { min-width: 0; }
+        .row-name b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .row-name > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
+        .row-name .dot { width: 6px; height: 6px; margin-right: -2px; }
+
+        .rank .chart-row { grid-template-columns: 20px minmax(160px, 260px) minmax(0, 1fr); }
+        .group-title { display: flex; gap: 8px; font-size: 13px; font-weight: 700; padding: 18px 8px 6px; border-bottom: 1px solid var(--line-strong); }
+        .group-title:first-child { padding-top: 0; }
+        .group-title span { color: var(--text-3); font-weight: 500; }
+        .rank-no { font-size: 12px; font-weight: 700; color: var(--text-3); text-align: right; }
+        .bar-line { display: flex; align-items: center; gap: 8px; }
+        .bar-track { flex: 1; min-width: 0; }
+        .bar { display: flex; gap: 2px; height: 18px; }
+        .bar i { display: block; height: 100%; min-width: 3px; }
+        .bar i:last-child { border-radius: 0 4px 4px 0; }
+        .bar-num { width: 28px; font-size: 13px; font-weight: 700; }
+
+        .heat-wrap { overflow-x: auto; }
+        .heat { min-width: 760px; }
+        .heat .chart-row { grid-template-columns: minmax(180px, 240px) repeat(8, minmax(40px, 1fr)) 48px; gap: 2px; padding: 2px 8px; border-bottom: 0; }
+        .heat .row-name { padding-right: 12px; }
+        .heat .colhead { padding-bottom: 6px; text-align: center; }
+        .cell { height: 38px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: #f4f5f7; }
+        .total { text-align: right; font-weight: 700; font-size: 13px; }
+
+        .spread .chart-row { grid-template-columns: minmax(180px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+        .spread .bar i { background: var(--r2); }
+
+        .more { display: flex; margin: 12px auto 0; }
+        #tooltip { position: fixed; z-index: 120; pointer-events: none; background: #191f28; color: #fff; font-size: 12px; line-height: 1.6; padding: 8px 12px; border-radius: 8px; max-width: 300px; white-space: pre-line; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+
+        /* ---------- tables ---------- */
+        .table-scroll { overflow: auto; max-height: 460px; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+        th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+        thead th { position: sticky; top: 0; z-index: 2; background: var(--subtle); font-size: 12px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+        tbody tr:hover td { background: var(--subtle); }
+        .num { text-align: right; }
+        .strong { font-weight: 600; }
+        .hit { color: var(--bad); font-weight: 700; }
+        .dim { color: #b0b8c1; }
+        .sortable { cursor: pointer; user-select: none; }
+        .sortable:hover { color: var(--text); }
+        th[data-sort]::after { content: attr(data-sort); margin-left: 5px; font-size: 10px; color: var(--blue); }
+        td.empty-cell { padding: 36px; text-align: center; color: var(--text-3); }
+
+        #pivotTable th, #pivotTable td { white-space: nowrap; }
+        #pivotTable th:not(:first-child), #pivotTable td:not(:first-child) { text-align: right; min-width: 90px; }
+        #pivotTable th:first-child, #pivotTable td:first-child { position: sticky; left: 0; border-right: 1px solid var(--line); font-weight: 600; min-width: 150px; }
+        #pivotTable td:first-child { background: var(--surface); }
+        #pivotTable thead th:first-child { z-index: 3; }
+        #pivotTable tr.grand td { background: #f2f4f6; font-weight: 700; }
+        #pivotTable .row-total { font-weight: 700; }
+        #pivotTable td.pivot-cell { cursor: pointer; }
+        #pivotTable tbody td.pivot-cell:hover { background: var(--blue-soft); color: var(--blue-hover); }
+
+        /* ---------- pivot filters ---------- */
+        .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        .filter-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+        .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
+        .check-list { border: 1px solid var(--line); border-radius: 8px; height: 156px; overflow-y: auto; padding: 4px; }
+        .check-list > p { padding: 8px; font-size: 12px; color: var(--text-3); }
+        .filter-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+        .filter-item:hover { background: var(--subtle); }
+
+        /* ---------- detail drawer ---------- */
+        #detailsSection { position: fixed; inset: 0; z-index: 60; background: rgba(25,31,40,.36); display: flex; justify-content: flex-end; }
+        .drawer { width: min(920px, 100%); height: 100%; background: var(--surface); display: flex; flex-direction: column; box-shadow: -12px 0 40px rgba(0,0,0,.12); animation: slide .2s ease-out; }
+        @keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .drawer .table-scroll { flex: 1; max-height: none; min-height: 0; }
+        .drawer td { white-space: nowrap; }
+        .columns { padding: 12px 20px; border-bottom: 1px solid var(--line); }
+        #detailFieldCheckboxContainer { display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 96px; overflow-y: auto; margin-top: 8px; }
+
+        /* ---------- login, modals, toast ---------- */
+        #loginView { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .login-card { width: 100%; max-width: 380px; background: var(--surface); border-radius: 18px; padding: 36px 32px; box-shadow: 0 8px 32px rgba(25,31,40,.06); display: flex; flex-direction: column; gap: 16px; }
+        .login-card .input { height: 46px; font-size: 14px; }
+        .login-card .btn-primary { height: 46px; font-size: 14px; width: 100%; }
+        .pw-wrap { position: relative; }
+        .pw-wrap .input { padding-right: 60px; }
+        .pw-wrap button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+        .error-box { background: #fdecec; color: var(--bad); border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+        .overlay { position: fixed; inset: 0; z-index: 90; background: rgba(25,31,40,.44); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .modal { width: 100%; max-width: 360px; background: var(--surface); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+        #changePwMsg { font-size: 12px; color: var(--bad); }
+        #toastContainer { position: fixed; top: 20px; right: 20px; z-index: 110; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; background: #333d4b; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.16); max-width: 380px; }
+        .toast.success { background: var(--good); } .toast.error { background: var(--bad); } .toast.warning { background: #9a5b00; }
+        @keyframes shake { 0%,100% { transform: none; } 20%,60% { transform: translateX(-6px); } 40%,80% { transform: translateX(6px); } }
+        .shake { animation: shake .35s ease-in-out; }
+
+        @media (max-width: 1100px) {
+            .kpis, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .grid-3 { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 860px) {
+            #dashboardView { grid-template-columns: minmax(0, 1fr); align-content: start; }
+            .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+            .side nav, .side-foot { flex-direction: row; }
+            .side-foot { margin: 0 0 0 auto; }
+            .main { padding: 16px 14px 40px; }
+            #settingsPanel { grid-template-columns: minmax(0, 1fr); }
+            .rank .chart-row { grid-template-columns: 20px minmax(0, 1fr); }
+            .rank .bar-line { grid-column: 2; }
+            .spread .chart-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+            .spread .colhead { display: none; }
+        }
+        @media (max-width: 560px) {
+            .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+            .grid-4 { grid-template-columns: minmax(0, 1fr); }
+            .nav-item { white-space: nowrap; }
+            .brand { width: 100%; }
+        }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen antialiased">
+<body>
 
-    <!-- ========================================== -->
-    <!-- 0. Custom Toast & Confirmation Modal -->
-    <!-- ========================================== -->
-    <div id="toastContainer" class="fixed top-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+    <div id="toastContainer" aria-live="polite"></div>
+    <div id="tooltip" class="hidden"></div>
 
-    <div id="customConfirmModal" class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 hidden">
-        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 animate-fade-in">
-            <h3 id="confirmModalTitle" class="text-base font-bold text-slate-800 flex items-center gap-2">⚠️ Confirmation</h3>
-            <p id="confirmModalMessage" class="text-xs text-slate-600 leading-relaxed whitespace-pre-line"></p>
-            <div class="flex justify-end gap-2 pt-2">
-                <button id="confirmCancelBtn" class="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
-                    Cancel
-                </button>
-                <button id="confirmOkBtn" class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors">
-                    Confirm
-                </button>
+    <div id="customConfirmModal" class="overlay hidden">
+        <div class="modal" role="dialog" aria-modal="true">
+            <h2 id="confirmModalTitle">Confirmation</h2>
+            <p id="confirmModalMessage" class="muted" style="white-space: pre-line"></p>
+            <div class="modal-actions">
+                <button id="confirmCancelBtn" class="btn">Cancel</button>
+                <button id="confirmOkBtn" class="btn btn-primary">Confirm</button>
             </div>
         </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- 1. Login View (Initial Lock Screen) -->
-    <!-- ========================================== -->
-    <div id="loginView" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 p-4 transition-opacity duration-300">
-        <div class="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-8 sm:p-10 overflow-hidden">
-            <div class="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 via-indigo-500 to-blue-400"></div>
-
-            <div class="text-center mb-8">
-                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 text-3xl mb-4 shadow-inner">
-                    🏗️
-                </div>
-                <h1 class="text-2xl font-black text-slate-800 tracking-tight">
-                    Crane Failure History Analyzer
-                </h1>
-                <p class="text-xs font-semibold text-blue-600 uppercase tracking-wider mt-1">
-                    CRANE FAILURE HISTORY ANALYZER Rev014
-                </p>
-                <p class="text-xs text-slate-500 mt-2">
-                    Please enter the administrator password to access the system.
-                </p>
-            </div>
-
-            <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-5">
-                <div>
-                    <label for="loginPassword" class="block text-xs font-bold text-slate-700 mb-2">
-                        Password
-                    </label>
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd" />
-                            </svg>
-                        </div>
-                        <input
-                            type="password"
-                            id="loginPassword"
-                            autocomplete="current-password"
-                            placeholder="Enter your password"
-                            class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all shadow-sm"
-                            required
-                        />
-                        <button
-                            type="button"
-                            onclick="togglePasswordVisibility('loginPassword', 'eyeIconLogin')"
-                            class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
-                            tabindex="-1"
-                            title="Show/Hide Password"
-                        >
-                            <span id="eyeIconLogin">👁️</span>
-                        </button>
-                    </div>
-                    <div id="capsLockWarning" class="hidden text-[11px] text-amber-600 mt-1 font-medium flex items-center gap-1">
-                        ⚠️ Caps Lock is ON.
-                    </div>
-                </div>
-
-                <div id="loginErrorMsg" class="hidden text-xs bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2.5 rounded-xl font-medium flex items-center gap-2">
-                    <span>❌</span>
-                    <span id="loginErrorText">Incorrect password.</span>
-                </div>
-
-                <div class="flex items-center justify-between text-xs">
-                    <label class="inline-flex items-center gap-2 cursor-pointer text-slate-600">
-                        <input type="checkbox" id="rememberMeCheckbox" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
-                        <span>Keep me logged in (30 days)</span>
-                    </label>
-                </div>
-
-                <button
-                    type="submit"
-                    class="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-xl text-sm shadow-md hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center gap-2"
-                >
-                    <span>Login</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                </button>
-            </form>
-
-            <div class="mt-6 pt-5 border-t border-slate-100 text-center">
-                <button
-                    type="button"
-                    onclick="resetPasswordFromLogin()"
-                    class="text-xs text-slate-400 hover:text-slate-600 underline transition-colors cursor-pointer"
-                >
-                    Forgot password? (Reset to default)
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- 2. Main Dashboard (Visible after login) -->
-    <!-- ========================================== -->
-    <div id="dashboardView" class="hidden max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
-
-        <!-- Header -->
-        <header class="mb-5 pb-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <!-- 1. Login -->
+    <div id="loginView">
+        <div class="login-card">
             <div>
-                <h1 class="text-2xl sm:text-3xl font-extrabold text-blue-700 flex items-center gap-2 tracking-tight">
-                    🏗️ Crane Failure History Analyzer
-                    <span class="text-xs font-bold bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full">Rev014</span>
-                </h1>
-                <p class="text-sm text-slate-500 mt-1">
-                    Automated High-Frequency Failure Detection, Interactive 3D Analytics & Multi-Criteria Pivot Analysis
-                </p>
+                <h1>Crane Failure History Analyzer</h1>
+                <p class="muted">Enter the administrator password.</p>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <div id="syncStatus" class="text-xs bg-slate-100 text-slate-600 border border-slate-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm">
-                    ☁️ Standby
+            <form id="loginForm" onsubmit="handleLogin(event)" class="stack">
+                <div class="field">
+                    <label for="loginPassword">Password</label>
+                    <div class="pw-wrap">
+                        <input type="password" id="loginPassword" class="input" autocomplete="current-password" placeholder="Enter your password" required>
+                        <button type="button" class="btn-link quiet" tabindex="-1" onclick="togglePasswordVisibility('loginPassword', 'eyeIconLogin')"><span id="eyeIconLogin">Show</span></button>
+                    </div>
+                    <div id="capsLockWarning" class="hidden" style="color:#9a5b00; font-size:12px; margin-top:6px">Caps Lock is on.</div>
                 </div>
-                <button
-                    onclick="openChangePasswordModal()"
-                    class="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-2 rounded-xl font-semibold shadow-sm flex items-center gap-1.5 transition-colors"
-                    title="Change Password"
-                >
-                    <span>🔑 Password</span>
-                </button>
-                <button
-                    onclick="handleLogout()"
-                    class="text-xs bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 px-3 py-2 rounded-xl font-semibold shadow-sm flex items-center gap-1.5 transition-colors"
-                    title="Logout"
-                >
-                    <span>🔒 Logout</span>
-                </button>
-            </div>
-        </header>
+                <div id="loginErrorMsg" class="error-box hidden"><span id="loginErrorText">Incorrect password.</span></div>
+                <label class="check-label"><input type="checkbox" id="rememberMeCheckbox"> Keep me logged in (30 days)</label>
+                <button type="submit" class="btn btn-primary">Login</button>
+            </form>
+            <button type="button" class="btn-link quiet" onclick="resetPasswordFromLogin()">Forgot password? Reset to default</button>
+        </div>
+    </div>
 
-        <!-- Shared Data Loader Bar -->
-        <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 mb-5">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div class="flex flex-wrap items-center gap-3">
-                    <span class="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                        🛠️ Terminal BU:
-                    </span>
-                    <select id="buSelect" onchange="loadCSVByBU()" class="bg-blue-50 border border-blue-300 text-blue-900 rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer min-w-[140px]">
-                        <option value="">-- Select BU --</option>
+    <!-- 2. App -->
+    <div id="dashboardView" class="hidden">
+        <aside class="side">
+            <div class="brand">
+                <strong>Crane Failure</strong>
+                <span>History Analyzer · Rev015</span>
+            </div>
+            <nav>
+                <button id="tabBtnMain" class="nav-item active" onclick="switchTab('main')">
+                    <span>Alerts</span>
+                    <span id="mainAlertBadgeCount" class="count-pill hidden">0</span>
+                </button>
+                <button id="tabBtnPivot" class="nav-item" onclick="switchTab('pivot')"><span>Pivot Analysis</span></button>
+            </nav>
+            <div class="side-foot">
+                <button class="nav-item" onclick="openChangePasswordModal()">Change password</button>
+                <button class="nav-item" onclick="handleLogout()">Logout</button>
+            </div>
+        </aside>
+
+        <main class="main">
+            <div class="topbar">
+                <div>
+                    <h1 id="pageTitle">High-Frequency Failure Alerts</h1>
+                    <div class="meta-line">
+                        <span id="syncStatus">Standby</span>
+                        <span id="activeFileInfo" class="muted">No data loaded</span>
+                    </div>
+                </div>
+                <div class="source">
+                    <select id="buSelect" onchange="loadCSVByBU()" aria-label="Terminal BU">
+                        <option value="">Select BU</option>
                         <option value="BNCT">BNCT</option>
                         <option value="LCIT">LCIT</option>
                         <option value="SBCP">SBCP</option>
                     </select>
-
-                    <label class="text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl border border-blue-200 transition-colors shadow-2xs">
-                        <span>📁 Open Local CSV File</span>
-                        <input type="file" id="localFileInput" accept=".csv" onchange="handleLocalFileUpload(event)" class="hidden">
-                    </label>
-
-                    <button
-                        type="button"
-                        onclick="loadSampleData()"
-                        class="text-xs font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 rounded-xl border border-indigo-200 transition-colors shadow-2xs inline-flex items-center gap-1.5"
-                        title="Generate ~250 realistic crane failure records across 10 weeks"
-                    >
-                        <span>🎲 Load Sample Data</span>
-                    </button>
-                </div>
-
-                <div class="flex items-center">
-                    <span id="activeFileInfo" class="text-xs text-slate-500 font-medium bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-                        Selected Data: None (Select BU, open local CSV, or click Load Sample Data)
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Navigation Menu Tabs -->
-        <nav class="flex items-center gap-2 mb-6 bg-slate-200/70 p-1.5 rounded-2xl w-full sm:w-fit">
-            <button
-                id="tabBtnMain"
-                onclick="switchTab('main')"
-                class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-blue-700 shadow-sm"
-            >
-                <span>🏠 Main Page</span>
-                <span id="mainAlertBadgeCount" class="hidden text-[11px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-extrabold">0</span>
-            </button>
-            <button
-                id="tabBtnPivot"
-                onclick="switchTab('pivot')"
-                class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/50"
-            >
-                <span>📊 Pivot Analysis</span>
-            </button>
-        </nav>
-
-        <!-- ========================================== -->
-        <!-- TAB 1: MAIN PAGE (100% English) -->
-        <!-- ========================================== -->
-        <section id="mainPageTab" class="space-y-6 animate-fade-in">
-
-            <!-- Empty State -->
-            <div id="mainEmptyState" class="bg-white rounded-3xl border border-dashed border-slate-300 p-10 sm:p-14 text-center shadow-sm">
-                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-50 text-3xl mb-4">📡</div>
-                <h2 class="text-lg font-extrabold text-slate-800">High-Frequency Failure Detection Standby</h2>
-                <p class="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto mt-2 leading-relaxed">
-                    Select a <strong>Terminal BU</strong>, open a <strong>Local CSV File</strong>, or load synthetic sample data above to automatically detect 4-week frequent failures, 8-week recurring patterns, and multi-crane fleet outbreaks in interactive 3D.
-                </p>
-                <div class="mt-6 flex flex-wrap justify-center gap-3">
-                    <button onclick="loadSampleData()" class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-all">
-                        🎲 Load Sample Data (~250 Rows)
-                    </button>
+                    <button type="button" class="btn" onclick="document.getElementById('localFileInput').click()">Open CSV</button>
+                    <input type="file" id="localFileInput" accept=".csv" onchange="handleLocalFileUpload(event)" class="hidden">
+                    <button type="button" class="btn" onclick="loadSampleData()" title="Generate ~250 synthetic crane failure records across 10 weeks">Load sample data</button>
                 </div>
             </div>
 
-            <!-- Active Main Dashboard Content -->
-            <div id="mainDashboardContent" class="hidden space-y-6">
+            <!-- TAB 1: Alerts -->
+            <section id="mainPageTab">
+                <div id="mainEmptyState" class="card empty">
+                    <h2>No data loaded yet</h2>
+                    <p>Select a terminal BU, open a CSV file, or load sample data. Frequent, recurring and multi-crane failures are detected automatically.</p>
+                    <button class="btn btn-primary" onclick="loadSampleData()">Load sample data (~250 rows)</button>
+                </div>
 
-                <!-- Compact Detection Settings Bar -->
-                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                        <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
-                            🧭 Detection Field Mapping & Condition 3 Parameters
-                        </h3>
-                        <span id="detectedPeriodInfo" class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
-                            Calculating reference window...
-                        </span>
+                <div id="mainDashboardContent" class="hidden stack">
+                    <div class="toolbar">
+                        <span id="detectedPeriodInfo" class="muted">Calculating reference window...</span>
+                        <button class="btn btn-sm" id="settingsToggle" aria-expanded="false" onclick="toggleSettings()">Detection settings</button>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-500 mb-1">Date Column</label>
-                            <select id="mainDateField" onchange="runHighFreqAnalysis()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-500 mb-1">Crane / Equipment Column</label>
-                            <select id="mainCraneField" onchange="runHighFreqAnalysis()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-500 mb-1">Failure Type Column</label>
-                            <select id="mainFailureField" onchange="runHighFreqAnalysis()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-purple-600 mb-1">Cond 3: Window (Weeks)</label>
-                            <select id="cond3PeriodSelect" onchange="runHighFreqAnalysis()" class="w-full bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-purple-900 focus:ring-2 focus:ring-purple-500 focus:outline-none">
-                                <option value="2">Last 2 Weeks</option>
-                                <option value="4" selected>Last 4 Weeks</option>
-                                <option value="8">Last 8 Weeks</option>
+
+                    <div id="settingsPanel" class="card hidden">
+                        <div class="field"><label for="mainDateField">Date column</label><select id="mainDateField" onchange="runHighFreqAnalysis()"></select></div>
+                        <div class="field"><label for="mainCraneField">Crane / equipment column</label><select id="mainCraneField" onchange="runHighFreqAnalysis()"></select></div>
+                        <div class="field"><label for="mainFailureField">Failure type column</label><select id="mainFailureField" onchange="runHighFreqAnalysis()"></select></div>
+                        <div class="field">
+                            <label for="cond3PeriodSelect">Condition 3: window</label>
+                            <select id="cond3PeriodSelect" onchange="runHighFreqAnalysis()">
+                                <option value="2">Last 2 weeks</option>
+                                <option value="4" selected>Last 4 weeks</option>
+                                <option value="8">Last 8 weeks</option>
                             </select>
                         </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-purple-600 mb-1">Cond 3: Min Cranes</label>
-                            <select id="cond3MinCranes" onchange="runHighFreqAnalysis()" class="w-full bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-purple-900 focus:ring-2 focus:ring-purple-500 focus:outline-none">
-                                <option value="2">2+ Cranes</option>
-                                <option value="3" selected>3+ Cranes</option>
-                                <option value="4">4+ Cranes</option>
-                                <option value="5">5+ Cranes</option>
+                        <div class="field">
+                            <label for="cond3MinCranes">Condition 3: minimum cranes</label>
+                            <select id="cond3MinCranes" onchange="runHighFreqAnalysis()">
+                                <option value="2">2+ cranes</option>
+                                <option value="3" selected>3+ cranes</option>
+                                <option value="4">4+ cranes</option>
+                                <option value="5">5+ cranes</option>
                             </select>
                         </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-purple-600 mb-1">Cond 3: Min Total Failures</label>
-                            <select id="cond3MinCount" onchange="runHighFreqAnalysis()" class="w-full bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-purple-900 focus:ring-2 focus:ring-purple-500 focus:outline-none">
-                                <option value="3">3+ Failures</option>
-                                <option value="4" selected>4+ Failures</option>
-                                <option value="5">5+ Failures</option>
-                                <option value="6">6+ Failures</option>
+                        <div class="field">
+                            <label for="cond3MinCount">Condition 3: minimum total failures</label>
+                            <select id="cond3MinCount" onchange="runHighFreqAnalysis()">
+                                <option value="3">3+ failures</option>
+                                <option value="4" selected>4+ failures</option>
+                                <option value="5">5+ failures</option>
+                                <option value="6">6+ failures</option>
                             </select>
                         </div>
                     </div>
-                </div>
 
-                <!-- 4 Interactive Clickable KPI Cards (Filter 3D Visualization & Alert Table) -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-
-                    <!-- Card 1: Condition 1 (Rose/Red) -->
-                    <div id="kpiCardCond1" onclick="setConditionFilter('COND1')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-rose-50/80 p-5 rounded-2xl shadow-sm border-2 border-rose-200 hover:shadow-md flex flex-col justify-between relative">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-rose-700">🚨 Condition 1: Frequent (4W)</span>
-                            <span id="badgeActiveCond1" class="hidden text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
-                        </div>
-                        <div class="mt-3">
-                            <div class="flex items-baseline gap-1.5">
-                                <span id="kpiCond1Count" class="text-3xl font-black text-rose-600">0</span>
-                                <span class="text-xs font-bold text-rose-500">Alerts</span>
-                            </div>
-                            <div class="text-[11px] text-rose-800/80 mt-1 font-medium">Same crane ≥ 3 failures in last 4 weeks</div>
-                        </div>
-                    </div>
-
-                    <!-- Card 2: Condition 2 (Amber/Orange) -->
-                    <div id="kpiCardCond2" onclick="setConditionFilter('COND2')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-amber-50/80 p-5 rounded-2xl shadow-sm border-2 border-amber-200 hover:shadow-md flex flex-col justify-between relative">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-amber-700">⚠️ Condition 2: Recurring (8W + 2W)</span>
-                            <span id="badgeActiveCond2" class="hidden text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
-                        </div>
-                        <div class="mt-3">
-                            <div class="flex items-baseline gap-1.5">
-                                <span id="kpiCond2Count" class="text-3xl font-black text-amber-600">0</span>
-                                <span class="text-xs font-bold text-amber-600">Alerts</span>
-                            </div>
-                            <div class="text-[11px] text-amber-800/80 mt-1 font-medium">Same crane ≥ 3 in 8W & ≥ 1 in last 2W</div>
-                        </div>
-                    </div>
-
-                    <!-- Card 3: Condition 3 (Purple/Violet) -->
-                    <div id="kpiCardCond3" onclick="setConditionFilter('COND3')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-purple-50/80 p-5 rounded-2xl shadow-sm border-2 border-purple-200 hover:shadow-md flex flex-col justify-between relative">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-purple-700">🌐 Condition 3: Multi-Crane Widespread</span>
-                            <span id="badgeActiveCond3" class="hidden text-[10px] font-black uppercase tracking-wider bg-purple-600 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
-                        </div>
-                        <div class="mt-3">
-                            <div class="flex items-baseline gap-1.5">
-                                <span id="kpiCond3Count" class="text-3xl font-black text-purple-600">0</span>
-                                <span class="text-xs font-bold text-purple-600">Types</span>
-                            </div>
-                            <div id="kpiCond3Sub" class="text-[11px] text-purple-800/80 mt-1 font-medium">Simultaneous failures across multiple cranes</div>
-                        </div>
-                    </div>
-
-                    <!-- Card 4: Reference Date / Show All (Blue/Slate) -->
-                    <div id="kpiCardAll" onclick="setConditionFilter('ALL')" class="kpi-card cursor-pointer bg-gradient-to-br from-white to-blue-50/80 p-5 rounded-2xl shadow-sm border-2 border-blue-500 ring-2 ring-blue-200 hover:shadow-md flex flex-col justify-between relative">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-blue-700">📅 Reference Date (Show All)</span>
-                            <span id="badgeActiveAll" class="text-[10px] font-black uppercase tracking-wider bg-blue-600 text-white px-2 py-0.5 rounded-full">ACTIVE FILTER</span>
-                        </div>
-                        <div class="mt-3">
-                            <div id="kpiRefDate" class="text-2xl font-black text-slate-800 tracking-tight">-</div>
-                            <div class="text-[11px] text-blue-700/90 mt-1 font-semibold">Click to view all Conditions (1, 2 & 3)</div>
-                        </div>
-                    </div>
-
-                </div>
-
-                <!-- Interactive 3D Visualization Panel (Plotly.js) -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div class="p-4 sm:p-5 bg-slate-900 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                        <div class="space-y-1">
-                            <div class="flex flex-wrap items-center gap-2.5">
-                                <h2 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
-                                    🧊 Interactive 3D Failure Analytics
-                                </h2>
-                                <span id="chartFilterStatusBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/40">
-                                    Showing: All Conditions (1, 2 & 3)
-                                </span>
-                                <button id="chartResetAllBtn" onclick="setConditionFilter('ALL')" class="hidden text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-colors">
-                                    ↺ Reset to All
-                                </button>
-                            </div>
-                            <p class="text-[11px] text-slate-300">
-                                Drag to rotate 360°, scroll to zoom, and <strong>click any 3D marker</strong> to inspect the underlying raw failure records.
-                            </p>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button id="btn3dView1" onclick="switch3DView('map')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm transition-all">
-                                🧊 3D Failure Map
-                            </button>
-                            <button id="btn3dView2" onclick="switch3DView('trend')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">
-                                📈 3D 8-Week Trend
-                            </button>
-                            <button id="btn3dView3" onclick="switch3DView('fleet')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">
-                                🌐 3D Fleet Matrix
-                            </button>
-                            <button onclick="reset3DCamera()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all" title="Reset 3D Camera Angle">
-                                🔄 Reset Camera
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- 3D Legend Strip -->
-                    <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
-                        <div class="flex flex-wrap items-center gap-4">
-                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span> Condition 1 (4W Frequent)</span>
-                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Condition 2 (8W+2W Recurring)</span>
-                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Condition 3 (Multi-Crane Widespread)</span>
-                        </div>
-                        <span class="text-slate-400">Tip: Click KPI cards above to isolate a single condition in 3D</span>
-                    </div>
-
-                    <!-- Plotly 3D Container -->
-                    <div class="relative w-full h-[460px] sm:h-[520px] bg-white">
-                        <div id="plotly3DChart" class="w-full h-full"></div>
-                        <div id="plotly3DEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-50/90 text-slate-500 p-6 text-center">
-                            <span class="text-3xl mb-2">✅</span>
-                            <p class="text-sm font-bold text-slate-700">No high-frequency alerts match the current filter.</p>
-                            <p class="text-xs text-slate-500 mt-1">Click "Reference Date (Show All)" or adjust Condition 3 parameters above.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Detected High-Frequency Failure Summary Table -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div class="p-4 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
-                                📋 Detected High-Frequency Failure Summary
-                            </h3>
-                            <span id="tableFilterBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
-                                All Conditions
-                            </span>
-                        </div>
-                        <button onclick="exportAlertsAsCSV()" class="text-xs bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                            <span>📥 Export Alerts CSV</span>
+                    <div class="kpis">
+                        <button id="kpiCardAll" class="kpi active" aria-pressed="true" onclick="setConditionFilter('ALL')">
+                            <span class="kpi-label">All alerts</span>
+                            <span class="kpi-value"><span id="kpiAllCount">0</span><small>alerts</small></span>
+                            <span class="kpi-desc">Reference date <span id="kpiRefDate">-</span></span>
+                        </button>
+                        <button id="kpiCardCond1" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND1')">
+                            <span class="kpi-label"><i class="dot c1"></i>Cond 1 · Frequent</span>
+                            <span class="kpi-value"><span id="kpiCond1Count">0</span><small>alerts</small></span>
+                            <span class="kpi-desc">Same crane, same fault: 3+ in 4 weeks</span>
+                        </button>
+                        <button id="kpiCardCond2" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND2')">
+                            <span class="kpi-label"><i class="dot c2"></i>Cond 2 · Recurring</span>
+                            <span class="kpi-value"><span id="kpiCond2Count">0</span><small>alerts</small></span>
+                            <span class="kpi-desc">3+ in 8 weeks and 1+ in last 2 weeks</span>
+                        </button>
+                        <button id="kpiCardCond3" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND3')">
+                            <span class="kpi-label"><i class="dot c3"></i>Cond 3 · Multi-crane</span>
+                            <span class="kpi-value"><span id="kpiCond3Count">0</span><small>failure types</small></span>
+                            <span class="kpi-desc" id="kpiCond3Sub">Same fault across several cranes</span>
                         </button>
                     </div>
 
-                    <div class="overflow-x-auto max-h-[420px] overflow-y-auto custom-scrollbar">
-                        <table class="w-full text-xs text-left border-collapse">
-                            <thead class="bg-slate-50 text-slate-700 font-bold sticky top-0 z-10 border-b border-slate-200">
-                                <tr>
-                                    <th class="p-3 whitespace-nowrap">Condition Badge(s)</th>
-                                    <th class="p-3 whitespace-nowrap">Crane / Affected Cranes</th>
-                                    <th class="p-3 whitespace-nowrap">Failure Type</th>
-                                    <th class="p-3 text-center whitespace-nowrap">Last 2W</th>
-                                    <th class="p-3 text-center whitespace-nowrap">Last 4W</th>
-                                    <th class="p-3 text-center whitespace-nowrap">Last 8W</th>
-                                    <th class="p-3 whitespace-nowrap">Latest Date</th>
-                                    <th class="p-3 text-center whitespace-nowrap">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="alertTableBody" class="divide-y divide-slate-100">
-                                <tr>
-                                    <td colspan="8" class="p-6 text-center text-slate-400">Load data to view detected high-frequency failures.</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                <h2>Failure charts</h2>
+                                <span id="chartFilterStatusBadge" class="badge">All conditions</span>
+                                <button id="chartResetAllBtn" class="btn-link hidden" onclick="setConditionFilter('ALL')">Show all</button>
+                            </div>
+                            <div class="seg">
+                                <button id="viewBtnMap" class="active" onclick="switchChartView('map')">Top repeat failures</button>
+                                <button id="viewBtnTrend" onclick="switchChartView('trend')">Weekly trend</button>
+                                <button id="viewBtnFleet" onclick="switchChartView('fleet')">Crane spread</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-help">
+                                <span id="chartHelp" class="muted"></span>
+                                <div id="chartLegend" class="legend"></div>
+                            </div>
+                            <div id="alertChart"></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                <h2>Alert list</h2>
+                                <span id="tableFilterBadge" class="badge">All conditions</span>
+                            </div>
+                            <button class="btn btn-sm" onclick="exportAlertsAsCSV()">Export CSV</button>
+                        </div>
+                        <div class="table-scroll">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Condition</th>
+                                        <th>Crane / affected cranes</th>
+                                        <th>Failure type</th>
+                                        <th class="num">Last 2W</th>
+                                        <th class="num">Last 4W</th>
+                                        <th class="num">Last 8W</th>
+                                        <th>Latest date</th>
+                                        <th aria-label="Action"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="alertTableBody">
+                                    <tr><td colspan="8" class="empty-cell">Load data to view detected failures.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
+            </section>
 
-            </div>
-        </section>
-
-        <!-- ========================================== -->
-        <!-- TAB 2: PIVOT ANALYSIS (Upgraded with 3 Filter Criteria) -->
-        <!-- ========================================== -->
-        <section id="pivotAnalysisTab" class="hidden space-y-6 animate-fade-in">
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6">
-
-                <!-- Section 1: Data Filtering (3 Criteria in 3-column grid) -->
-                <div class="border-b border-slate-100 pb-6">
-                    <h2 class="text-base font-bold text-slate-700 mb-4 flex items-center gap-2">
-                        🔍 1. Data Filtering (Multi-condition — 3 Criteria)
-                    </h2>
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-                        <!-- Filter Criteria 1 -->
-                        <div class="flex flex-col gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Filter Criteria 1</label>
-                                <select id="filterFieldSelect1" onchange="updateFilterCheckboxes(1)" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                    <option value="">-- Data load required --</option>
-                                </select>
-                            </div>
-                            <div>
-                                <div class="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
-                                    <span id="filter1Counter">Conditions (0/0 selected)</span>
-                                    <div class="flex items-center gap-2">
-                                        <button onclick="toggleAllFilters(1, true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
-                                        <span class="text-slate-300">|</span>
-                                        <button onclick="toggleAllFilters(1, false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
-                                    </div>
-                                </div>
-                                <div class="mb-2">
-                                    <input type="text" id="filter1Search" placeholder="Search items..." oninput="filterCheckboxItems(1)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                                </div>
-                                <div id="filterCheckboxContainer1" class="border border-slate-300 rounded-lg bg-white p-2.5 h-32 overflow-y-auto custom-scrollbar flex flex-wrap gap-2 content-start">
-                                    <span class="text-xs text-slate-400 p-1">Items will appear after loading data.</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Filter Criteria 2 -->
-                        <div class="flex flex-col gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Filter Criteria 2</label>
-                                <select id="filterFieldSelect2" onchange="updateFilterCheckboxes(2)" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                    <option value="">-- Data load required --</option>
-                                </select>
-                            </div>
-                            <div>
-                                <div class="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
-                                    <span id="filter2Counter">Conditions (0/0 selected)</span>
-                                    <div class="flex items-center gap-2">
-                                        <button onclick="toggleAllFilters(2, true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
-                                        <span class="text-slate-300">|</span>
-                                        <button onclick="toggleAllFilters(2, false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
-                                    </div>
-                                </div>
-                                <div class="mb-2">
-                                    <input type="text" id="filter2Search" placeholder="Search items..." oninput="filterCheckboxItems(2)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                                </div>
-                                <div id="filterCheckboxContainer2" class="border border-slate-300 rounded-lg bg-white p-2.5 h-32 overflow-y-auto custom-scrollbar flex flex-wrap gap-2 content-start">
-                                    <span class="text-xs text-slate-400 p-1">Items will appear after loading data.</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Filter Criteria 3 (NEW in Rev014) -->
-                        <div class="flex flex-col gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                            <div>
-                                <label class="block text-xs font-bold text-indigo-700 mb-1.5">Filter Criteria 3 (Optional)</label>
-                                <select id="filterFieldSelect3" onchange="updateFilterCheckboxes(3)" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                    <option value="">-- Select Field (Optional) --</option>
-                                </select>
-                            </div>
-                            <div>
-                                <div class="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
-                                    <span id="filter3Counter">Conditions (0/0 selected)</span>
-                                    <div class="flex items-center gap-2">
-                                        <button onclick="toggleAllFilters(3, true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
-                                        <span class="text-slate-300">|</span>
-                                        <button onclick="toggleAllFilters(3, false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
-                                    </div>
-                                </div>
-                                <div class="mb-2">
-                                    <input type="text" id="filter3Search" placeholder="Search items..." oninput="filterCheckboxItems(3)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                                </div>
-                                <div id="filterCheckboxContainer3" class="border border-slate-300 rounded-lg bg-white p-2.5 h-32 overflow-y-auto custom-scrollbar flex flex-wrap gap-2 content-start">
-                                    <span class="text-xs text-slate-400 p-1">Select a 3rd field to enable filtering.</span>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-
-                <!-- Section 2: Table Configuration -->
-                <div>
-                    <h2 class="text-base font-bold text-slate-700 mb-4 flex items-center gap-2">
-                        ⚙️ 2. Table Configuration
-                    </h2>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Row Field (Horizontal Axis)</label>
-                            <select id="rowFieldSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                <option value="">-- Select --</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Column Field (Vertical Axis)</label>
-                            <select id="colFieldSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                <option value="">-- Select (Optional) --</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Target Value Field</label>
-                            <select id="valFieldSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                <option value="">-- Select --</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Aggregation Type</label>
-                            <select id="aggTypeSelect" onchange="resetPivotSortAndGenerate()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm font-semibold text-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <!-- TAB 2: Pivot -->
+            <section id="pivotAnalysisTab" class="hidden stack">
+                <div class="card">
+                    <div class="card-head"><h2>Table setup</h2></div>
+                    <div class="card-body grid-4">
+                        <div class="field"><label for="rowFieldSelect">Rows</label><select id="rowFieldSelect" onchange="resetPivotSortAndGenerate()"><option value="">-- Select --</option></select></div>
+                        <div class="field"><label for="colFieldSelect">Columns (optional)</label><select id="colFieldSelect" onchange="resetPivotSortAndGenerate()"><option value="">-- Select (Optional) --</option></select></div>
+                        <div class="field"><label for="valFieldSelect">Value</label><select id="valFieldSelect" onchange="resetPivotSortAndGenerate()"><option value="">-- Select --</option></select></div>
+                        <div class="field">
+                            <label for="aggTypeSelect">Aggregation</label>
+                            <select id="aggTypeSelect" onchange="resetPivotSortAndGenerate()">
                                 <option value="COUNT">Count</option>
                                 <option value="SUM">Sum</option>
                                 <option value="AVERAGE">Average</option>
@@ -615,119 +457,106 @@
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Section 3: Pivot Table Results -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div class="p-4 bg-slate-100 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold text-slate-800 text-sm">
-                            📊 Query Results <span class="text-xs font-normal text-slate-500 ml-2">(Click values to view details, click headers to sort)</span>
-                        </span>
-                        <span id="pivotSummaryBadge" class="text-xs px-2.5 py-1 bg-blue-100 text-blue-700 rounded-full font-medium hidden"></span>
+                <div class="card">
+                    <div class="card-head">
+                        <div class="card-title"><h2>Filters</h2><span class="muted">All three criteria are combined (AND)</span></div>
                     </div>
-                    <button onclick="downloadPivotAsCSV()" class="text-xs bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                        <span>📥 Download Pivot CSV</span>
-                    </button>
-                </div>
-                <div class="overflow-x-auto max-h-[460px] overflow-y-auto custom-scrollbar">
-                    <table id="pivotTable" class="w-full text-xs text-left border-collapse">
-                        <thead id="pivotHead" class="bg-slate-50 text-slate-700 font-semibold sticky top-0 z-10 border-b border-slate-300 shadow-sm">
-                            <tr>
-                                <th class="p-4 text-center text-slate-400 font-normal">The pivot table will be generated automatically after loading data.</th>
-                            </tr>
-                        </thead>
-                        <tbody id="pivotBody" class="divide-y divide-slate-100 font-mono"></tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- ========================================== -->
-        <!-- SHARED DETAIL DATA VIEW SECTION -->
-        <!-- ========================================== -->
-        <div id="detailsSection" class="mt-6 bg-white rounded-2xl shadow-sm border border-indigo-200 overflow-hidden hidden animate-fade-in">
-            <div class="p-4 bg-indigo-50 border-b border-indigo-100 flex flex-wrap justify-between items-center gap-2">
-                <span id="detailsTitle" class="font-bold text-indigo-900 text-sm">🔍 Detail Data View</span>
-                <div class="flex items-center gap-2">
-                    <button onclick="downloadDetailsAsCSV()" class="text-xs bg-white border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-medium px-2.5 py-1 rounded-md shadow-sm transition-colors">
-                        📥 Download Details CSV
-                    </button>
-                    <button onclick="document.getElementById('detailsSection').classList.add('hidden')" class="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-2.5 py-1 rounded-md">
-                        Close ✖
-                    </button>
-                </div>
-            </div>
-
-            <div class="p-3 bg-white border-b border-slate-200 flex flex-col gap-2">
-                <div class="flex justify-between items-center text-xs font-bold text-green-700">
-                    <span>✅ Select Fields to Display</span>
-                    <div class="flex gap-2">
-                        <button onclick="toggleAllDetailFields(true)" class="text-[10px] text-blue-600 hover:underline">Select All</button>
-                        <span class="text-slate-300">|</span>
-                        <button onclick="toggleAllDetailFields(false)" class="text-[10px] text-red-600 hover:underline">Deselect All</button>
+                    <div class="card-body grid-3">
+                        <div class="filter-col">
+                            <div class="field"><label for="filterFieldSelect1">Filter 1</label><select id="filterFieldSelect1" onchange="updateFilterCheckboxes(1)"><option value="">-- Data load required --</option></select></div>
+                            <div class="filter-bar">
+                                <span id="filter1Counter">0/0 selected</span>
+                                <span><button class="btn-link" onclick="toggleAllFilters(1, true)">Select all</button><button class="btn-link quiet" onclick="toggleAllFilters(1, false)">Clear</button></span>
+                            </div>
+                            <input type="text" id="filter1Search" class="input" placeholder="Search items" oninput="filterCheckboxItems(1)">
+                            <div id="filterCheckboxContainer1" class="check-list"><p>Items appear after loading data.</p></div>
+                        </div>
+                        <div class="filter-col">
+                            <div class="field"><label for="filterFieldSelect2">Filter 2</label><select id="filterFieldSelect2" onchange="updateFilterCheckboxes(2)"><option value="">-- Data load required --</option></select></div>
+                            <div class="filter-bar">
+                                <span id="filter2Counter">0/0 selected</span>
+                                <span><button class="btn-link" onclick="toggleAllFilters(2, true)">Select all</button><button class="btn-link quiet" onclick="toggleAllFilters(2, false)">Clear</button></span>
+                            </div>
+                            <input type="text" id="filter2Search" class="input" placeholder="Search items" oninput="filterCheckboxItems(2)">
+                            <div id="filterCheckboxContainer2" class="check-list"><p>Items appear after loading data.</p></div>
+                        </div>
+                        <div class="filter-col">
+                            <div class="field"><label for="filterFieldSelect3">Filter 3 (optional)</label><select id="filterFieldSelect3" onchange="updateFilterCheckboxes(3)"><option value="">-- Select Field (Optional) --</option></select></div>
+                            <div class="filter-bar">
+                                <span id="filter3Counter">0/0 selected</span>
+                                <span><button class="btn-link" onclick="toggleAllFilters(3, true)">Select all</button><button class="btn-link quiet" onclick="toggleAllFilters(3, false)">Clear</button></span>
+                            </div>
+                            <input type="text" id="filter3Search" class="input" placeholder="Search items" oninput="filterCheckboxItems(3)">
+                            <div id="filterCheckboxContainer3" class="check-list"><p>Select a 3rd field to enable filtering.</p></div>
+                        </div>
                     </div>
                 </div>
-                <div id="detailFieldCheckboxContainer" class="flex flex-wrap gap-2 content-start max-h-24 overflow-y-auto custom-scrollbar"></div>
-            </div>
 
-            <div class="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar">
-                <table class="w-full text-xs text-left border-collapse whitespace-nowrap">
-                    <thead id="detailsHead" class="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 shadow-sm sticky top-0 z-10"></thead>
-                    <tbody id="detailsBody" class="divide-y divide-slate-100"></tbody>
+                <div class="card">
+                    <div class="card-head">
+                        <div class="card-title">
+                            <h2>Results</h2>
+                            <span id="pivotSummaryBadge" class="badge hidden"></span>
+                            <span class="muted">Click a value for details, a header to sort</span>
+                        </div>
+                        <button class="btn btn-sm" onclick="downloadPivotAsCSV()">Download CSV</button>
+                    </div>
+                    <div class="table-scroll" style="max-height: 560px">
+                        <table id="pivotTable">
+                            <thead id="pivotHead"><tr><th>The pivot table is generated after loading data.</th></tr></thead>
+                            <tbody id="pivotBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Detail drawer -->
+    <div id="detailsSection" class="hidden" onclick="if (event.target === this) closeDetails()">
+        <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
+            <div class="card-head">
+                <h2 id="detailsTitle">Detail data</h2>
+                <div class="source">
+                    <button class="btn btn-sm" onclick="downloadDetailsAsCSV()">Download CSV</button>
+                    <button class="btn btn-sm" id="detailsCloseBtn" onclick="closeDetails()">Close</button>
+                </div>
+            </div>
+            <div class="columns">
+                <div class="filter-bar">
+                    <span class="strong">Columns to display</span>
+                    <span><button class="btn-link" onclick="toggleAllDetailFields(true)">Select all</button><button class="btn-link quiet" onclick="toggleAllDetailFields(false)">Clear</button></span>
+                </div>
+                <div id="detailFieldCheckboxContainer"></div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead id="detailsHead"></thead>
+                    <tbody id="detailsBody"></tbody>
                 </table>
             </div>
         </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- 3. Change Password Modal Popup -->
-    <!-- ========================================== -->
-    <div id="changePasswordModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 hidden">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 space-y-4">
-            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-                    🔑 Change Password
-                </h3>
-                <button onclick="closeChangePasswordModal()" class="text-slate-400 hover:text-slate-600 text-sm">✖</button>
-            </div>
-
-            <form onsubmit="handleSaveNewPassword(event)" class="space-y-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Current Password</label>
-                    <input type="password" id="currentPwInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Enter current password" required />
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
-                    <input type="password" id="newPwInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Enter new password" required />
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
-                    <input type="password" id="confirmNewPwInput" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Re-enter new password" required />
-                </div>
-
-                <div id="changePwMsg" class="hidden text-xs py-1.5 font-medium"></div>
-
-                <div class="flex items-center justify-between pt-2">
-                    <button type="button" onclick="resetPasswordToDefault()" class="text-xs text-slate-500 hover:text-rose-600 underline">
-                        Reset to default
-                    </button>
-                    <div class="flex gap-2">
-                        <button type="button" onclick="closeChangePasswordModal()" class="px-3 py-1.5 text-xs text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">
-                            Cancel
-                        </button>
-                        <button type="submit" class="px-3.5 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-700 rounded-lg font-bold shadow-sm">
-                            Save Changes
-                        </button>
-                    </div>
+    <!-- Change password -->
+    <div id="changePasswordModal" class="overlay hidden" style="z-index: 80">
+        <div class="modal" role="dialog" aria-modal="true">
+            <h2>Change password</h2>
+            <form onsubmit="handleSaveNewPassword(event)" class="stack">
+                <div class="field"><label for="currentPwInput">Current password</label><input type="password" id="currentPwInput" class="input" required></div>
+                <div class="field"><label for="newPwInput">New password</label><input type="password" id="newPwInput" class="input" required></div>
+                <div class="field"><label for="confirmNewPwInput">Confirm new password</label><input type="password" id="confirmNewPwInput" class="input" required></div>
+                <div id="changePwMsg" class="hidden"></div>
+                <div class="modal-actions" style="align-items: center">
+                    <button type="button" class="btn-link quiet" style="margin-right: auto" onclick="resetPasswordToDefault()">Reset to default</button>
+                    <button type="button" class="btn" onclick="closeChangePasswordModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- 4. Application Scripts -->
-    <!-- ========================================== -->
     <script>
         // ==========================================
         // Global Constants & Application State
@@ -752,6 +581,7 @@
         let filteredRowsCache = [];
         let matrixDataRows = {};
 
+        let pivotKeys = { rows: [], cols: [] };
         let pivotSortCol = '';
         let pivotSortAsc = false;
 
@@ -783,13 +613,7 @@
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
-            const colors = {
-                success: 'bg-emerald-600 text-white',
-                error: 'bg-rose-600 text-white',
-                warning: 'bg-amber-500 text-white',
-                info: 'bg-slate-800 text-white'
-            };
-            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 animate-fade-in ${colors[type] || colors.info}`;
+            toast.className = `toast ${type}`;
             toast.innerText = message;
             container.appendChild(toast);
             setTimeout(() => {
@@ -799,7 +623,7 @@
             }, 3200);
         }
 
-        function showConfirmModal(message, onConfirm, title = '⚠️ Confirmation') {
+        function showConfirmModal(message, onConfirm, title = 'Confirmation') {
             const modal = document.getElementById('customConfirmModal');
             document.getElementById('confirmModalTitle').innerText = title;
             document.getElementById('confirmModalMessage').innerText = message;
@@ -885,15 +709,15 @@
                 localStorage.removeItem(STORAGE_KEY_AUTH_REMEMBER);
                 showLoginView();
                 showToast('Logged out successfully.', 'info');
-            }, '🔒 Logout');
+            }, 'Logout');
         }
 
         function togglePasswordVisibility(inputId, iconId) {
             const input = document.getElementById(inputId);
             const icon = document.getElementById(iconId);
             if (!input) return;
-            if (input.type === 'password') { input.type = 'text'; icon.innerText = '🙈'; }
-            else { input.type = 'password'; icon.innerText = '👁️'; }
+            if (input.type === 'password') { input.type = 'text'; icon.innerText = 'Hide'; }
+            else { input.type = 'password'; icon.innerText = 'Show'; }
         }
 
         document.addEventListener('keydown', function(e) {
@@ -922,22 +746,11 @@
             const newPw = document.getElementById('newPwInput').value.trim();
             const confirmNewPw = document.getElementById('confirmNewPwInput').value.trim();
             const msg = document.getElementById('changePwMsg');
+            const fail = (text) => { msg.innerText = text; msg.className = ''; };
 
-            if (currentPw !== getEffectivePassword()) {
-                msg.innerText = '❌ Incorrect current password.';
-                msg.className = 'text-xs py-1.5 font-medium text-rose-600 block';
-                return;
-            }
-            if (!newPw) {
-                msg.innerText = '❌ Please enter a new password.';
-                msg.className = 'text-xs py-1.5 font-medium text-rose-600 block';
-                return;
-            }
-            if (newPw !== confirmNewPw) {
-                msg.innerText = '❌ New password and confirmation do not match.';
-                msg.className = 'text-xs py-1.5 font-medium text-rose-600 block';
-                return;
-            }
+            if (currentPw !== getEffectivePassword()) return fail('Incorrect current password.');
+            if (!newPw) return fail('Please enter a new password.');
+            if (newPw !== confirmNewPw) return fail('New password and confirmation do not match.');
 
             localStorage.setItem(STORAGE_KEY_CUSTOM_PW, newPw);
             closeChangePasswordModal();
@@ -949,7 +762,7 @@
                 localStorage.removeItem(STORAGE_KEY_CUSTOM_PW);
                 closeChangePasswordModal();
                 showToast('Password reset to default.', 'info');
-            }, '🔑 Reset Password');
+            }, 'Reset Password');
         }
 
         function resetPasswordFromLogin() {
@@ -959,7 +772,7 @@
                 const pwInput = document.getElementById('loginPassword');
                 if (pwInput) { pwInput.value = ''; pwInput.focus(); }
                 hideLoginError();
-            }, '🔑 Reset Password');
+            }, 'Reset Password');
         }
 
         // ==========================================
@@ -967,23 +780,12 @@
         // ==========================================
         function switchTab(tabName) {
             activeTab = tabName;
-            const mainSec = document.getElementById('mainPageTab');
-            const pivotSec = document.getElementById('pivotAnalysisTab');
-            const btnMain = document.getElementById('tabBtnMain');
-            const btnPivot = document.getElementById('tabBtnPivot');
-
-            if (tabName === 'main') {
-                mainSec.classList.remove('hidden');
-                pivotSec.classList.add('hidden');
-                btnMain.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-blue-700 shadow-sm";
-                btnPivot.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/50";
-                if (currentDataRows.length > 0) setTimeout(() => render3DChart(), 50);
-            } else {
-                mainSec.classList.add('hidden');
-                pivotSec.classList.remove('hidden');
-                btnPivot.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-blue-700 shadow-sm";
-                btnMain.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/50";
-            }
+            const isMain = tabName === 'main';
+            document.getElementById('mainPageTab').classList.toggle('hidden', !isMain);
+            document.getElementById('pivotAnalysisTab').classList.toggle('hidden', isMain);
+            document.getElementById('tabBtnMain').classList.toggle('active', isMain);
+            document.getElementById('tabBtnPivot').classList.toggle('active', !isMain);
+            document.getElementById('pageTitle').innerText = isMain ? 'High-Frequency Failure Alerts' : 'Pivot Analysis';
         }
 
         // ==========================================
@@ -991,24 +793,18 @@
         // ==========================================
         function setSyncStatus(status, isError = false, isSuccess = false) {
             const badge = document.getElementById('syncStatus');
-            badge.innerHTML = status;
-            if (isError) {
-                badge.className = "text-xs bg-rose-50 text-rose-700 border border-rose-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm";
-            } else if (isSuccess) {
-                badge.className = "text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm";
-            } else {
-                badge.className = "text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 shadow-sm animate-pulse";
-            }
+            badge.textContent = status;
+            badge.className = isError ? 'err' : (isSuccess ? 'ok' : 'busy');
         }
 
         async function loadCSVByBU() {
             const bu = document.getElementById('buSelect').value;
             if (!bu) {
-                document.getElementById('activeFileInfo').innerText = 'Selected Data: None';
+                document.getElementById('activeFileInfo').innerText = 'No data loaded';
                 return;
             }
 
-            setSyncStatus(`🔄 Searching latest ${bu}...`);
+            setSyncStatus(`Searching latest ${bu}...`);
             document.getElementById('activeFileInfo').innerText = `Downloading ${bu} data...`;
 
             try {
@@ -1025,7 +821,7 @@
                             targetFiles.sort((a, b) => b.name.localeCompare(a.name));
                             const latestFile = targetFiles[0];
                             loadedFileName = latestFile.name;
-                            setSyncStatus(`📥 Downloading [${latestFile.name}]...`);
+                            setSyncStatus(`Downloading [${latestFile.name}]...`);
                             const rawResponse = await fetch(latestFile.download_url);
                             if (rawResponse.ok) csvText = await rawResponse.text();
                         }
@@ -1040,7 +836,7 @@
                 }
 
                 if (!csvText && LOCAL_FALLBACK_FILES[bu]) {
-                    setSyncStatus(`📥 Loading local backup [${bu}]...`);
+                    setSyncStatus(`Loading local backup [${bu}]...`);
                     try {
                         const localResp = await fetch(LOCAL_FALLBACK_FILES[bu]);
                         if (localResp.ok) {
@@ -1055,8 +851,8 @@
                 onDataLoaded(csvText, loadedFileName);
             } catch (error) {
                 console.error(error);
-                setSyncStatus(`❌ Error: ${error.message}`, true);
-                document.getElementById('activeFileInfo').innerText = `❌ Error: ${error.message}`;
+                setSyncStatus(`Error: ${error.message}`, true);
+                document.getElementById('activeFileInfo').innerText = `Error: ${error.message}`;
                 showToast(`Failed to load ${bu}: ${error.message}`, 'error');
             }
         }
@@ -1065,14 +861,14 @@
             const file = event.target.files[0];
             if (!file) return;
 
-            setSyncStatus(`📂 Reading [${file.name}]...`);
+            setSyncStatus(`Reading [${file.name}]...`);
             const reader = new FileReader();
             reader.onload = function(e) {
                 document.getElementById('buSelect').value = '';
                 onDataLoaded(e.target.result, `${file.name} (Local)`);
             };
             reader.onerror = function() {
-                setSyncStatus(`❌ Failed to read file`, true);
+                setSyncStatus(`Failed to read file`, true);
                 showToast('Failed to read local CSV file.', 'error');
             };
             reader.readAsText(file, 'UTF-8');
@@ -1147,13 +943,13 @@
 
             document.getElementById('buSelect').value = '';
             onDataLoaded(rows.join('\n'), 'Sample_Crane_Failures_10W.csv (Synthetic)');
-            showToast(`Sample data loaded (${rows.length - 1} rows). Click KPI cards to filter 3D view!`, 'success');
+            showToast(`Sample data loaded (${rows.length - 1} rows). Click a summary card to filter.`, 'success');
         }
 
         function onDataLoaded(csvText, loadedFileName) {
             parseCSVToData(csvText);
-            setSyncStatus(`✅ [${loadedFileName}] (${currentDataRows.length.toLocaleString()} rows)`, false, true);
-            document.getElementById('activeFileInfo').innerText = `📄 ${loadedFileName} (${currentDataRows.length.toLocaleString()} rows)`;
+            setSyncStatus('Loaded', false, true);
+            document.getElementById('activeFileInfo').innerText = `${loadedFileName} · ${currentDataRows.length.toLocaleString()} rows`;
             document.getElementById('detailsSection').classList.add('hidden');
 
             activeConditionFilter = 'ALL';
@@ -1308,7 +1104,7 @@
             });
 
             if (parsedRows.length === 0) {
-                document.getElementById('detectedPeriodInfo').innerText = '⚠️ No valid date/week values found in selected column.';
+                document.getElementById('detectedPeriodInfo').innerText = 'No valid date/week values found in selected column.';
                 return;
             }
 
@@ -1467,12 +1263,13 @@
         function updateMainPageKPIs() {
             const { refLabel, cond1List, cond2List, cond3List, allAlerts, cond3Weeks, cond3MinCranes, cond3MinCount } = analysisResult;
             document.getElementById('kpiRefDate').innerText = refLabel;
-            document.getElementById('detectedPeriodInfo').innerText = `📅 Reference: ${refLabel} | ${currentDataRows.length.toLocaleString()} total rows analyzed`;
+            document.getElementById('detectedPeriodInfo').innerText = `${currentDataRows.length.toLocaleString()} rows analyzed`;
 
+            document.getElementById('kpiAllCount').innerText = allAlerts.length;
             document.getElementById('kpiCond1Count').innerText = cond1List.length;
             document.getElementById('kpiCond2Count').innerText = cond2List.length;
             document.getElementById('kpiCond3Count').innerText = cond3List.length;
-            document.getElementById('kpiCond3Sub').innerText = `Last ${cond3Weeks}W · ${cond3MinCranes}+ cranes · ${cond3MinCount}+ failures`;
+            document.getElementById('kpiCond3Sub').innerText = `${cond3MinCranes}+ cranes, ${cond3MinCount}+ failures in ${cond3Weeks} weeks`;
 
             const badge = document.getElementById('mainAlertBadgeCount');
             badge.innerText = allAlerts.length;
@@ -1485,42 +1282,22 @@
         function setConditionFilter(filterKey) {
             activeConditionFilter = filterKey;
 
-            // Update KPI card active ring & badge styling
-            const cards = {
-                COND1: { el: document.getElementById('kpiCardCond1'), badge: document.getElementById('badgeActiveCond1'), activeCls: 'border-rose-500 ring-2 ring-rose-200 shadow-md', idleCls: 'border-rose-200' },
-                COND2: { el: document.getElementById('kpiCardCond2'), badge: document.getElementById('badgeActiveCond2'), activeCls: 'border-amber-500 ring-2 ring-amber-200 shadow-md', idleCls: 'border-amber-200' },
-                COND3: { el: document.getElementById('kpiCardCond3'), badge: document.getElementById('badgeActiveCond3'), activeCls: 'border-purple-500 ring-2 ring-purple-200 shadow-md', idleCls: 'border-purple-200' },
-                ALL:   { el: document.getElementById('kpiCardAll'),   badge: document.getElementById('badgeActiveAll'),   activeCls: 'border-blue-500 ring-2 ring-blue-200 shadow-md',   idleCls: 'border-slate-200' }
-            };
-
-            Object.entries(cards).forEach(([k, cfg]) => {
-                cfg.el.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200', 'border-amber-500', 'ring-amber-200', 'border-purple-500', 'ring-purple-200', 'border-blue-500', 'ring-blue-200', 'shadow-md', 'border-rose-200', 'border-amber-200', 'border-purple-200', 'border-slate-200');
-                if (k === filterKey) {
-                    cfg.activeCls.split(' ').forEach(c => cfg.el.classList.add(c));
-                    cfg.badge.classList.remove('hidden');
-                } else {
-                    cfg.el.classList.add(cfg.idleCls);
-                    cfg.badge.classList.add('hidden');
-                }
+            const cards = { ALL: 'kpiCardAll', COND1: 'kpiCardCond1', COND2: 'kpiCardCond2', COND3: 'kpiCardCond3' };
+            Object.entries(cards).forEach(([k, id]) => {
+                const el = document.getElementById(id);
+                el.classList.toggle('active', k === filterKey);
+                el.setAttribute('aria-pressed', k === filterKey);
             });
 
-            // Update Chart & Table status badges
-            const statusMap = {
-                ALL:   { chart: 'Showing: All Conditions (1, 2 & 3)', table: 'All Conditions (1, 2 & 3)', cls: 'bg-blue-500/20 text-blue-200 border-blue-400/40' },
-                COND1: { chart: 'Filtered: Condition 1 Only (4W Frequent)', table: 'Condition 1 Only', cls: 'bg-rose-500/25 text-rose-200 border-rose-400/50' },
-                COND2: { chart: 'Filtered: Condition 2 Only (8W + 2W Recurring)', table: 'Condition 2 Only', cls: 'bg-amber-500/25 text-amber-200 border-amber-400/50' },
-                COND3: { chart: 'Filtered: Condition 3 Only (Multi-Crane Widespread)', table: 'Condition 3 Only', cls: 'bg-purple-500/25 text-purple-200 border-purple-400/50' }
-            };
-
-            const st = statusMap[filterKey] || statusMap.ALL;
-            const chartBadge = document.getElementById('chartFilterStatusBadge');
-            chartBadge.innerText = st.chart;
-            chartBadge.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.cls}`;
+            const labels = { ALL: 'All conditions', COND1: 'Cond 1 only', COND2: 'Cond 2 only', COND3: 'Cond 3 only' };
+            const label = labels[filterKey] || labels.ALL;
+            document.getElementById('chartFilterStatusBadge').innerText = label;
+            document.getElementById('tableFilterBadge').innerText = label;
             document.getElementById('chartResetAllBtn').classList.toggle('hidden', filterKey === 'ALL');
-            document.getElementById('tableFilterBadge').innerText = st.table;
 
+            showAllChartRows = false;
             renderAlertTable();
-            render3DChart();
+            renderAlertChart();
         }
 
         function getFilteredAlertsList() {
@@ -1531,224 +1308,225 @@
         }
 
         // ==========================================
-        // 7. Interactive 3D Visualization (Plotly.js)
+        // 7. Failure Charts (HTML, no chart library)
         // ==========================================
-        function switch3DView(view) {
+        const CHART_ROW_LIMIT = 10;
+        const RANK_GROUP_LIMIT = 6;
+        let showAllChartRows = false;
+        let chartItems = [];
+        let chartTips = [];
+
+        function esc(v) {
+            return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function conditionKeys(item) {
+            const keys = [];
+            if (item.isCond1) keys.push(['c1', 'Cond 1 · Frequent']);
+            if (item.isCond2) keys.push(['c2', 'Cond 2 · Recurring']);
+            if (item.isCond3) keys.push(['c3', 'Cond 3 · Multi-crane']);
+            return keys;
+        }
+
+        function conditionBadges(item) {
+            return conditionKeys(item).map(([cls, text]) => `<span class="badge ${cls}"><i class="dot"></i>${text}</span>`).join('');
+        }
+
+        function conditionDots(item) {
+            return conditionKeys(item).map(([cls, text]) => `<i class="dot ${cls}" title="${text}"></i>`).join('');
+        }
+
+        function tip(text) {
+            chartTips.push(text);
+            return `data-tip="${chartTips.length - 1}"`;
+        }
+
+        function tipText(it) {
+            return `${it.crane}\n${it.failure}\n${conditionKeys(it).map(k => k[1]).join(', ')}\n` +
+                   `Last 2W: ${it.c2}   4W: ${it.c4}   8W: ${it.c8}\nLatest: ${it.latestLabel}\nClick to see the records`;
+        }
+
+        function craneName(it) {
+            return it.isCond3 ? `${it.affectedCranesCount} cranes` : it.crane;
+        }
+
+        function switchChartView(view) {
             active3DView = view;
-            const btns = {
-                map: document.getElementById('btn3dView1'),
-                trend: document.getElementById('btn3dView2'),
-                fleet: document.getElementById('btn3dView3')
+            const ids = { map: 'viewBtnMap', trend: 'viewBtnTrend', fleet: 'viewBtnFleet' };
+            Object.entries(ids).forEach(([k, id]) => document.getElementById(id).classList.toggle('active', k === view));
+            showAllChartRows = false;
+            renderAlertChart();
+        }
+
+        function toggleChartRows() {
+            showAllChartRows = !showAllChartRows;
+            renderAlertChart();
+        }
+
+        // How many weeks of history a bar covers under the current filter
+        function chartWindow() {
+            if (activeConditionFilter === 'COND1') return 4;
+            if (activeConditionFilter === 'COND3') return analysisResult.cond3Weeks;
+            return 8;
+        }
+
+        function windowCount(it, weeks) {
+            return weeks === 2 ? it.c2 : (weeks === 4 ? it.c4 : it.c8);
+        }
+
+        function visibleRows(sorted) {
+            chartItems = showAllChartRows ? sorted : sorted.slice(0, CHART_ROW_LIMIT);
+            return chartItems;
+        }
+
+        function moreButton(total) {
+            if (total <= CHART_ROW_LIMIT) return '';
+            return `<button class="btn btn-sm more" onclick="toggleChartRows()">${showAllChartRows ? 'Show top ' + CHART_ROW_LIMIT : 'Show all ' + total}</button>`;
+        }
+
+        function renderRankChart(items) {
+            const weeks = chartWindow();
+            const sorted = [...items].sort((a, b) => windowCount(b, weeks) - windowCount(a, weeks) || b.c2 - a.c2);
+            const max = Math.max(...sorted.map(it => windowCount(it, weeks)), 1);
+            const segments = [
+                { label: 'Last 2 weeks', color: 'var(--r1)', upTo: 2, value: it => it.c2 },
+                { label: '3–4 weeks ago', color: 'var(--r2)', upTo: 4, value: it => it.c4 - it.c2 },
+                { label: '5–8 weeks ago', color: 'var(--r3)', upTo: 8, value: it => it.c8 - it.c4 }
+            ].filter(s => s.upTo <= weeks);
+
+            const limit = showAllChartRows ? Infinity : RANK_GROUP_LIMIT;
+            const groups = [
+                ['Single crane, repeating fault (Cond 1 · 2)', sorted.filter(it => !it.isCond3)],
+                ['Same fault on several cranes (Cond 3)', sorted.filter(it => it.isCond3)]
+            ].filter(([, list]) => list.length > 0);
+
+            chartItems = [];
+            const row = (it, rank) => {
+                const i = chartItems.push(it) - 1;
+                const total = windowCount(it, weeks);
+                const bars = segments.filter(s => s.value(it) > 0)
+                    .map(s => `<i style="flex:${s.value(it)} 0 0; background:${s.color}" ${tip(`${s.label}: ${s.value(it)}\n${it.crane} · ${it.failure}`)}></i>`)
+                    .join('');
+                const name = it.isCond3 ? [it.failure, craneName(it)] : [`${it.crane} · ${it.failure}`, conditionKeys(it).map(k => k[1].split(' · ')[1]).join(' + ')];
+                return `
+                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}])" ${tip(tipText(it))}>
+                        <span class="rank-no">${rank}</span>
+                        <span class="row-name"><b>${esc(name[0])}</b><span>${conditionDots(it)} ${esc(name[1])}</span></span>
+                        <span class="bar-line">
+                            <span class="bar-track"><span class="bar" style="width:${total / max * 100}%">${bars}</span></span>
+                            <span class="bar-num">${total}</span>
+                        </span>
+                    </button>`;
             };
-            Object.entries(btns).forEach(([k, btn]) => {
-                btn.className = k === view
-                    ? "px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm transition-all"
-                    : "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all";
-            });
-            render3DChart();
+
+            const body = groups.map(([title, list]) =>
+                `<h3 class="group-title">${title}<span>${list.length}</span></h3>` +
+                list.slice(0, limit).map((it, n) => row(it, n + 1)).join('')
+            ).join('');
+            const truncated = groups.some(([, list]) => list.length > RANK_GROUP_LIMIT);
+            const more = truncated ? `<button class="btn btn-sm more" onclick="toggleChartRows()">${showAllChartRows ? 'Show top ' + RANK_GROUP_LIMIT : 'Show all ' + sorted.length}</button>` : '';
+
+            return {
+                help: `Longer bar = more failures in the last ${weeks} weeks. Darker = more recent.`,
+                legend: segments.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join(''),
+                html: `<div class="rank">${body}</div>${more}`
+            };
         }
 
-        function reset3DCamera() {
-            const chartEl = document.getElementById('plotly3DChart');
-            if (chartEl && chartEl.data) {
-                Plotly.relayout(chartEl, {
-                    'scene.camera': { eye: { x: 1.55, y: 1.55, z: 1.1 } }
-                });
-            }
+        function renderTrendChart(items) {
+            const labels = analysisResult.recentWeeksLabels.map((w, i) => i === 7 ? 'Latest' : w);
+            const max = Math.max(...items.map(it => Math.max(...it.weekCounts)), 1);
+
+            const rows = visibleRows(items).map((it, i) => {
+                const cells = it.weekCounts.map((v, wi) => {
+                    const strength = v / max;
+                    const style = v === 0 ? '' : `style="background: color-mix(in srgb, var(--r1) ${Math.round(18 + strength * 82)}%, #fff); color: ${strength > 0.4 ? '#fff' : 'var(--text)'}"`;
+                    return `<span class="cell" ${style} ${tip(`${labels[wi]}: ${v} failure(s)\n${it.crane}\n${it.failure}`)}>${v || ''}</span>`;
+                }).join('');
+                return `
+                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}])">
+                        <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(craneName(it))}</span></span>
+                        ${cells}
+                        <span class="total">${it.weekCounts.reduce((a, v) => a + v, 0)}</span>
+                    </button>`;
+            }).join('');
+
+            return {
+                help: 'Each square is one week (7 days). Darker = more failures that week. Read left to right: old to new.',
+                legend: '',
+                html: `<div class="heat-wrap"><div class="heat">
+                    <div class="chart-row colhead"><span></span>${labels.map(l => `<span>${l}</span>`).join('')}<span class="total">Total</span></div>
+                    ${rows}
+                </div></div>${moreButton(items.length)}`
+            };
         }
 
-        function getAlertColor(item) {
-            if (activeConditionFilter === 'COND1') return '#e11d48';
-            if (activeConditionFilter === 'COND2') return '#f59e0b';
-            if (activeConditionFilter === 'COND3') return '#7c3aed';
-            if (item.isCond3) return '#7c3aed';
-            if (item.isCond1) return '#e11d48';
-            return '#f59e0b';
+        function renderSpreadChart(items) {
+            const sorted = [...items].sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || b.displayCount - a.displayCount);
+            const maxCranes = Math.max(...sorted.map(it => it.affectedCranesCount || 1), 1);
+            const maxCount = Math.max(...sorted.map(it => it.displayCount), 1);
+            const bar = (value, max) => `
+                <span class="bar-line">
+                    <span class="bar-track"><span class="bar" style="width:${value / max * 100}%"><i style="flex:1"></i></span></span>
+                    <span class="bar-num">${value}</span>
+                </span>`;
+
+            const rows = visibleRows(sorted).map((it, i) => `
+                <button class="chart-row" onclick="openAlertDetails(chartItems[${i}])" ${tip(`${it.failure}\nCranes: ${it.cranesList.join(', ')}\n${tipText(it).split('\n').slice(2).join('\n')}`)}>
+                    <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(it.cranesList.join(', '))}</span></span>
+                    ${bar(it.affectedCranesCount || 1, maxCranes)}
+                    ${bar(it.displayCount, maxCount)}
+                </button>`).join('');
+
+            return {
+                help: 'A long "cranes affected" bar means a fleet-wide problem, not a single-machine one.',
+                legend: '',
+                html: `<div class="spread">
+                    <div class="chart-row colhead"><span>Failure type / cranes</span><span>Cranes affected</span><span>Failures in alert window</span></div>
+                    ${rows}
+                </div>${moreButton(sorted.length)}`
+            };
         }
 
-        function render3DChart() {
-            const chartEl = document.getElementById('plotly3DChart');
-            const emptyEl = document.getElementById('plotly3DEmpty');
-            if (!chartEl) return;
-
+        function renderAlertChart() {
+            const chartEl = document.getElementById('alertChart');
             const items = getFilteredAlertsList();
+            chartTips = [];
+            hideTooltip();
+
             if (!items || items.length === 0) {
-                Plotly.purge(chartEl);
-                emptyEl.classList.remove('hidden');
+                document.getElementById('chartHelp').innerText = '';
+                document.getElementById('chartLegend').innerHTML = '';
+                chartEl.innerHTML = '<div class="empty"><h2>No alerts match this filter</h2><p>Select "All alerts" or adjust the detection settings.</p></div>';
                 return;
             }
-            emptyEl.classList.add('hidden');
 
-            let traces = [];
-            let layout = {
-                margin: { l: 0, r: 0, b: 0, t: 10 },
-                paper_bgcolor: '#ffffff',
-                font: { family: 'Inter, sans-serif', size: 11, color: '#334155' },
-                showlegend: false,
-                scene: {
-                    camera: { eye: { x: 1.55, y: 1.55, z: 1.1 } },
-                    xaxis: { backgroundcolor: '#f8fafc', gridcolor: '#e2e8f0', showbackground: true },
-                    yaxis: { backgroundcolor: '#f8fafc', gridcolor: '#e2e8f0', showbackground: true },
-                    zaxis: { backgroundcolor: '#f1f5f9', gridcolor: '#cbd5e1', showbackground: true, rangemode: 'tozero' }
-                }
-            };
-
-            if (active3DView === 'map') {
-                // 3D Failure Map: X = Crane/Fleet, Y = Failure Type, Z = Failure Count
-                const stemX = [], stemY = [], stemZ = [];
-                const topX = [], topY = [], topZ = [], colors = [], sizes = [], texts = [], customData = [];
-
-                items.forEach(it => {
-                    const xLabel = it.isCond3 ? (it.shortCrane || 'Fleet') : it.crane;
-                    const zVal = activeConditionFilter === 'COND1' ? it.c4
-                               : activeConditionFilter === 'COND2' ? it.c8
-                               : it.displayCount;
-
-                    stemX.push(xLabel, xLabel, null);
-                    stemY.push(it.failure, it.failure, null);
-                    stemZ.push(0, zVal, null);
-
-                    topX.push(xLabel);
-                    topY.push(it.failure);
-                    topZ.push(zVal);
-                    colors.push(getAlertColor(it));
-                    sizes.push(Math.min(24, 10 + zVal * 1.8));
-
-                    const condTags = [];
-                    if (it.isCond1) condTags.push('Cond 1 (4W Frequent)');
-                    if (it.isCond2) condTags.push('Cond 2 (8W+2W Recurring)');
-                    if (it.isCond3) condTags.push('Cond 3 (Multi-Crane)');
-
-                    texts.push(
-                        `<b>🏗️ ${it.crane}</b><br>` +
-                        `🔧 Failure: ${it.failure}<br>` +
-                        `🚨 Rule: ${condTags.join(' & ')}<br>` +
-                        `📊 2W: <b>${it.c2}</b> | 4W: <b>${it.c4}</b> | 8W: <b>${it.c8}</b><br>` +
-                        `📅 Latest: ${it.latestLabel}<br><i>(Click to inspect raw records)</i>`
-                    );
-                    customData.push(it);
-                });
-
-                traces.push({
-                    type: 'scatter3d',
-                    mode: 'lines',
-                    x: stemX, y: stemY, z: stemZ,
-                    line: { color: '#94a3b8', width: 5 },
-                    hoverinfo: 'none'
-                });
-
-                traces.push({
-                    type: 'scatter3d',
-                    mode: 'markers+text',
-                    x: topX, y: topY, z: topZ,
-                    text: topZ.map(v => `${v}`),
-                    textposition: 'top center',
-                    textfont: { size: 10, color: '#0f172a', weight: 'bold' },
-                    marker: { size: sizes, color: colors, opacity: 0.95, line: { color: '#ffffff', width: 2 } },
-                    hovertext: texts,
-                    hoverinfo: 'text',
-                    customdata: customData
-                });
-
-                layout.scene.xaxis.title = 'Crane / Fleet';
-                layout.scene.yaxis.title = 'Failure Type';
-                layout.scene.zaxis.title = 'Failure Count';
-
-            } else if (active3DView === 'trend') {
-                // 3D 8-Week Trend: X = Week, Y = Failure Type (with Crane), Z = Weekly Count
-                const wkLabels = analysisResult.recentWeeksLabels;
-                const topItems = items.slice(0, 12);
-
-                topItems.forEach(it => {
-                    const yLabel = `${it.isCond3 ? 'Fleet' : it.crane} | ${it.failure.slice(0, 18)}`;
-                    const color = getAlertColor(it);
-                    const zArr = it.weekCounts || [0,0,0,0,0,0,0,0];
-
-                    traces.push({
-                        type: 'scatter3d',
-                        mode: 'lines+markers',
-                        x: wkLabels,
-                        y: wkLabels.map(() => yLabel),
-                        z: zArr,
-                        line: { color: color, width: 6 },
-                        marker: { size: zArr.map(v => v > 0 ? 7 : 3), color: color, line: { color: '#ffffff', width: 1 } },
-                        hovertext: wkLabels.map((w, wi) =>
-                            `<b>${it.crane}</b><br>Failure: ${it.failure}<br>Week: ${w}<br>Count: <b>${zArr[wi]}</b><br><i>(Click for raw records)</i>`
-                        ),
-                        hoverinfo: 'text',
-                        customdata: wkLabels.map(() => it)
-                    });
-                });
-
-                layout.scene.xaxis.title = 'Week (Last 8 Weeks)';
-                layout.scene.yaxis.title = 'Crane | Failure Type';
-                layout.scene.zaxis.title = 'Weekly Count';
-
-            } else if (active3DView === 'fleet') {
-                // 3D Fleet Matrix: X = Failure Type, Y = Affected Cranes Count, Z = Total Failures
-                const stemX = [], stemY = [], stemZ = [];
-                const topX = [], topY = [], topZ = [], colors = [], sizes = [], texts = [], customData = [];
-
-                items.forEach(it => {
-                    const yCranes = it.affectedCranesCount || 1;
-                    const zCount = it.displayCount;
-
-                    stemX.push(it.failure, it.failure, null);
-                    stemY.push(yCranes, yCranes, null);
-                    stemZ.push(0, zCount, null);
-
-                    topX.push(it.failure);
-                    topY.push(yCranes);
-                    topZ.push(zCount);
-                    colors.push(getAlertColor(it));
-                    sizes.push(Math.min(26, 10 + yCranes * 3));
-
-                    texts.push(
-                        `<b>🌐 ${it.failure}</b><br>` +
-                        `🏗️ Affected Cranes: <b>${yCranes}</b> (${it.cranesList.join(', ')})<br>` +
-                        `📊 Failures: <b>${zCount}</b> (2W: ${it.c2}, 4W: ${it.c4}, 8W: ${it.c8})<br>` +
-                        `📅 Latest: ${it.latestLabel}<br><i>(Click for raw records)</i>`
-                    );
-                    customData.push(it);
-                });
-
-                traces.push({
-                    type: 'scatter3d',
-                    mode: 'lines',
-                    x: stemX, y: stemY, z: stemZ,
-                    line: { color: '#94a3b8', width: 5 },
-                    hoverinfo: 'none'
-                });
-
-                traces.push({
-                    type: 'scatter3d',
-                    mode: 'markers+text',
-                    x: topX, y: topY, z: topZ,
-                    text: topZ.map((v, i) => `${topY[i]}C / ${v}F`),
-                    textposition: 'top center',
-                    textfont: { size: 10, color: '#0f172a', weight: 'bold' },
-                    marker: { size: sizes, color: colors, opacity: 0.92, line: { color: '#ffffff', width: 2 } },
-                    hovertext: texts,
-                    hoverinfo: 'text',
-                    customdata: customData
-                });
-
-                layout.scene.xaxis.title = 'Failure Type';
-                layout.scene.yaxis.title = 'Affected Cranes Count';
-                layout.scene.zaxis.title = 'Total Failures';
-            }
-
-            Plotly.newPlot(chartEl, traces, layout, { responsive: true, displaylogo: false });
-
-            chartEl.on('plotly_click', function(data) {
-                if (data && data.points && data.points.length > 0) {
-                    const pt = data.points[0];
-                    if (pt.customdata && pt.customdata.rows) {
-                        openAlertDetails(pt.customdata);
-                    }
-                }
-            });
+            const renderers = { map: renderRankChart, trend: renderTrendChart, fleet: renderSpreadChart };
+            const view = renderers[active3DView](items);
+            document.getElementById('chartHelp').innerText = view.help;
+            document.getElementById('chartLegend').innerHTML = view.legend;
+            chartEl.innerHTML = view.html;
         }
+
+        function hideTooltip() {
+            document.getElementById('tooltip').classList.add('hidden');
+        }
+
+        document.addEventListener('mousemove', (e) => {
+            const target = e.target.closest ? e.target.closest('[data-tip]') : null;
+            if (!target) return hideTooltip();
+            const box = document.getElementById('tooltip');
+            box.textContent = chartTips[target.dataset.tip];
+            box.classList.remove('hidden');
+            const x = Math.min(e.clientX + 14, window.innerWidth - box.offsetWidth - 8);
+            const y = e.clientY + 16 + box.offsetHeight > window.innerHeight ? e.clientY - box.offsetHeight - 12 : e.clientY + 16;
+            box.style.left = `${Math.max(8, x)}px`;
+            box.style.top = `${y}px`;
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeDetails();
+        });
 
         // ==========================================
         // 8. Alert Summary Table & Export
@@ -1758,33 +1536,21 @@
             const list = getFilteredAlertsList();
 
             if (!list || list.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">No high-frequency alerts detected for the selected filter.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No alerts for the selected filter.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = list.map((item, idx) => {
-                let badges = '';
-                if (item.isCond1) badges += `<span class="inline-block bg-rose-100 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md font-bold text-[10px] mr-1">🚨 Cond 1 (4W)</span>`;
-                if (item.isCond2) badges += `<span class="inline-block bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md font-bold text-[10px] mr-1">⚠️ Cond 2 (8W+2W)</span>`;
-                if (item.isCond3) badges += `<span class="inline-block bg-purple-100 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-md font-bold text-[10px]">🌐 Cond 3 (Fleet)</span>`;
-
-                return `
-                    <tr class="hover:bg-blue-50/40 transition-colors">
-                        <td class="p-3 whitespace-nowrap">${badges}</td>
-                        <td class="p-3 font-bold text-slate-800">${item.crane}</td>
-                        <td class="p-3 font-semibold text-blue-900">${item.failure}</td>
-                        <td class="p-3 text-center font-mono font-bold ${item.c2 > 0 ? 'text-rose-600' : 'text-slate-400'}">${item.c2}</td>
-                        <td class="p-3 text-center font-mono font-bold ${item.c4 >= 3 ? 'text-rose-700 bg-rose-50/60 rounded' : 'text-slate-700'}">${item.c4}</td>
-                        <td class="p-3 text-center font-mono font-bold text-slate-700">${item.c8}</td>
-                        <td class="p-3 font-mono text-slate-500">${item.latestLabel}</td>
-                        <td class="p-3 text-center">
-                            <button onclick="openAlertDetailsByIndex(${idx})" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold transition-colors">
-                                🔍 Details
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
+            tbody.innerHTML = list.map((item, idx) => `
+                <tr>
+                    <td><div class="badges">${conditionBadges(item)}</div></td>
+                    <td class="strong">${esc(item.crane)}</td>
+                    <td>${esc(item.failure)}</td>
+                    <td class="num ${item.c2 > 0 ? 'strong' : 'dim'}">${item.c2}</td>
+                    <td class="num ${item.c4 >= 3 ? 'hit' : ''}">${item.c4}</td>
+                    <td class="num">${item.c8}</td>
+                    <td style="white-space:nowrap">${esc(item.latestLabel)}</td>
+                    <td class="num"><button class="btn btn-sm" onclick="openAlertDetailsByIndex(${idx})">Details</button></td>
+                </tr>`).join('');
         }
 
         function openAlertDetailsByIndex(idx) {
@@ -1799,15 +1565,9 @@
             }
             currentDetailRows = [...alertItem.rows];
             document.getElementById('detailsTitle').innerText =
-                `🔍 Failure Details: [${alertItem.crane}] ${alertItem.failure} (${currentDetailRows.length} records)`;
-            renderDetailFieldCheckboxes();
-            currentSortField = selectedDetailFields.length > 0 ? selectedDetailFields[0] : '';
+                `${alertItem.crane} · ${alertItem.failure} (${currentDetailRows.length} records)`;
             currentSortAsc = false;
-
-            const detailSec = document.getElementById('detailsSection');
-            detailSec.classList.remove('hidden');
-            renderDetailsTable();
-            detailSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showDetailDrawer();
         }
 
         function exportAlertsAsCSV() {
@@ -1906,8 +1666,8 @@
             if (searchInput) searchInput.value = '';
 
             if (!filterField || currentDataRows.length === 0) {
-                container.innerHTML = `<span class="text-xs text-slate-400 p-1">${filterNum === 3 ? 'Select a 3rd field to enable filtering.' : 'Please select a field.'}</span>`;
-                if (counter) counter.innerText = 'Conditions (0/0 selected)';
+                container.innerHTML = `<p>${filterNum === 3 ? 'Select a 3rd field to enable filtering.' : 'Please select a field.'}</p>`;
+                if (counter) counter.innerText = '0/0 selected';
                 resetPivotSortAndGenerate();
                 return;
             }
@@ -1921,14 +1681,10 @@
             const sortedValues = [...uniqueValues].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
             container.innerHTML = '';
             sortedValues.forEach(val => {
-                const safeVal = val.replace(/"/g, '&quot;');
                 const label = document.createElement('label');
-                label.className = "filter-item inline-flex items-center gap-1.5 bg-white border border-slate-200 px-2.5 py-1 rounded-md cursor-pointer hover:bg-blue-50 transition-colors shadow-2xs";
+                label.className = 'filter-item';
                 label.setAttribute('data-val', val.toLowerCase());
-                label.innerHTML = `
-                    <input type="checkbox" value="${safeVal}" checked onchange="handleCheckboxChange(${filterNum})" class="w-3 h-3 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
-                    <span class="text-[11px] font-medium text-slate-700 select-none">${val}</span>
-                `;
+                label.innerHTML = `<input type="checkbox" value="${esc(val)}" checked onchange="handleCheckboxChange(${filterNum})"><span>${esc(val)}</span>`;
                 container.appendChild(label);
             });
 
@@ -1945,9 +1701,9 @@
             const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
             const counter = document.getElementById(`filter${filterNum}Counter`);
             if (!container || !counter) return;
-            const allCheckboxes = container.querySelectorAll('input[type="checkbox"]');
-            const checkedBoxes = container.querySelectorAll('input[type="checkbox"]:checked');
-            counter.innerText = `Conditions (${checkedBoxes.length}/${allCheckboxes.length} selected)`;
+            const all = container.querySelectorAll('input[type="checkbox"]').length;
+            const checked = container.querySelectorAll('input[type="checkbox"]:checked').length;
+            counter.innerText = `${checked}/${all} selected`;
         }
 
         function toggleAllFilters(filterNum, check) {
@@ -2009,13 +1765,13 @@
             const badge = document.getElementById('pivotSummaryBadge');
 
             if (!rowField || !valField) {
-                tableHead.innerHTML = `<tr><th class="p-4 text-center text-slate-400 font-normal">Please select Row and Value fields.</th></tr>`;
+                tableHead.innerHTML = `<tr><th>Please select Row and Value fields.</th></tr>`;
                 tableBody.innerHTML = '';
                 badge.classList.add('hidden');
                 return;
             }
             if (filteredRowsCache.length === 0) {
-                tableHead.innerHTML = `<tr><th class="p-4 text-center text-slate-400 font-normal">No data matches the selected filter criteria.</th></tr>`;
+                tableHead.innerHTML = `<tr><th>No data matches the selected filter criteria.</th></tr>`;
                 tableBody.innerHTML = '';
                 badge.classList.add('hidden');
                 return;
@@ -2083,45 +1839,30 @@
                 });
             }
 
-            let headHTML = `<tr><th class="p-3 bg-slate-200 border border-slate-300 text-slate-800 font-bold sticky left-0 z-20 min-w-[140px] shadow-sm">${rowField} \\ ${colField || 'Summary'}</th>`;
-            colKeys.forEach(c => {
-                const sortIcon = pivotSortCol === c ? (pivotSortAsc ? '▲' : '▼') : '';
-                headHTML += `<th onclick="sortPivotTable('${c.replace(/'/g, "\\'")}')" class="p-3 border border-slate-300 text-center font-bold text-slate-700 bg-slate-100 min-w-[90px] sortable-header" title="Click to sort">${c} <span class="text-blue-500 text-[10px] ml-0.5">${sortIcon}</span></th>`;
-            });
-            const rowTotalIcon = pivotSortCol === '__ROW_TOTAL__' ? (pivotSortAsc ? '▲' : '▼') : '';
-            headHTML += `<th onclick="sortPivotTable('__ROW_TOTAL__')" class="p-3 border border-slate-300 text-center font-bold text-blue-900 bg-blue-100 min-w-[100px] sortable-header">Row Total <span class="text-blue-600 text-[10px] ml-0.5">${rowTotalIcon}</span></th></tr>`;
-            tableHead.innerHTML = headHTML;
+            const show = v => v === 0 ? '-' : (aggType === 'AVERAGE' ? v.toFixed(1) : v.toLocaleString());
+            const icon = key => pivotSortCol === key ? (pivotSortAsc ? '▲' : '▼') : '';
+            pivotKeys = { rows: rowKeys, cols: colKeys };
 
-            const colTotals = {};
-            colKeys.forEach(c => { colTotals[c] = []; });
+            tableHead.innerHTML = `<tr><th>${esc(rowField)} / ${esc(colField || 'Summary')}</th>` +
+                colKeys.map((c, ci) => `<th class="sortable" data-sort="${icon(c)}" title="Click to sort" onclick="sortPivotTable(pivotKeys.cols[${ci}])">${esc(c)}</th>`).join('') +
+                `<th class="sortable row-total" data-sort="${icon('__ROW_TOTAL__')}" onclick="sortPivotTable('__ROW_TOTAL__')">Row Total</th></tr>`;
+
             let grandTotalList = [];
-            let bodyHTML = `<tr class="bg-blue-50/90 font-bold border-b-2 border-slate-300 shadow-sm"><td class="p-3 text-slate-900 sticky left-0 bg-blue-100/90 border border-slate-300 text-center z-10">Grand Total</td>`;
-
-            colKeys.forEach(c => {
-                rowKeys.forEach(r => {
-                    colTotals[c].push(...matrix[r][c]);
-                    grandTotalList.push(...matrix[r][c]);
-                });
-                const colAgg = calcAggregate(colTotals[c]);
-                const displayColAgg = colAgg === 0 ? '-' : (aggType === 'AVERAGE' ? colAgg.toFixed(1) : colAgg.toLocaleString());
-                bodyHTML += `<td onclick="showDetails('__COL_TOTAL__', '${c.replace(/'/g, "\\'")}')" class="p-3 text-right text-blue-900 border border-slate-300 pivot-cell font-semibold">${displayColAgg}</td>`;
+            let bodyHTML = `<tr class="grand"><td>Grand Total</td>`;
+            colKeys.forEach((c, ci) => {
+                const values = [];
+                rowKeys.forEach(r => values.push(...matrix[r][c]));
+                grandTotalList.push(...values);
+                bodyHTML += `<td class="pivot-cell" onclick="showDetails('__COL_TOTAL__', pivotKeys.cols[${ci}])">${show(calcAggregate(values))}</td>`;
             });
-            const grandTotalAgg = calcAggregate(grandTotalList);
-            const displayGrandTotal = grandTotalAgg === 0 ? '-' : (aggType === 'AVERAGE' ? grandTotalAgg.toFixed(1) : grandTotalAgg.toLocaleString());
-            bodyHTML += `<td onclick="showDetails('__GRAND_TOTAL__', null)" class="p-3 text-right text-blue-950 bg-blue-200 border border-slate-300 pivot-cell font-black">${displayGrandTotal}</td></tr>`;
+            bodyHTML += `<td class="pivot-cell" onclick="showDetails('__GRAND_TOTAL__', null)">${show(calcAggregate(grandTotalList))}</td></tr>`;
 
-            rowKeys.forEach(r => {
-                const safeR = r.replace(/'/g, "\\'");
-                bodyHTML += `<tr class="hover:bg-blue-50/40 transition-colors"><td class="p-2.5 font-semibold text-slate-800 bg-white border border-slate-200 sticky left-0 z-10">${r}</td>`;
-                colKeys.forEach(c => {
-                    const safeC = c.replace(/'/g, "\\'");
-                    const val = calcAggregate(matrix[r][c]);
-                    const displayVal = val === 0 ? '-' : (aggType === 'AVERAGE' ? val.toFixed(1) : val.toLocaleString());
-                    bodyHTML += `<td onclick="showDetails('${safeR}', '${safeC}')" class="p-2.5 text-right border border-slate-200 text-slate-700 pivot-cell">${displayVal}</td>`;
+            rowKeys.forEach((r, ri) => {
+                bodyHTML += `<tr><td>${esc(r)}</td>`;
+                colKeys.forEach((c, ci) => {
+                    bodyHTML += `<td class="pivot-cell" onclick="showDetails(pivotKeys.rows[${ri}], pivotKeys.cols[${ci}])">${show(calcAggregate(matrix[r][c]))}</td>`;
                 });
-                const rowAgg = calcAggregate(rowTotalCache[r]);
-                const displayRowAgg = rowAgg === 0 ? '-' : (aggType === 'AVERAGE' ? rowAgg.toFixed(1) : rowAgg.toLocaleString());
-                bodyHTML += `<td onclick="showDetails('${safeR}', '__ROW_TOTAL__')" class="p-2.5 text-right font-bold text-blue-900 bg-slate-50 border border-slate-200 pivot-cell">${displayRowAgg}</td></tr>`;
+                bodyHTML += `<td class="pivot-cell row-total" onclick="showDetails(pivotKeys.rows[${ri}], '__ROW_TOTAL__')">${show(calcAggregate(rowTotalCache[r]))}</td></tr>`;
             });
 
             tableBody.innerHTML = bodyHTML;
@@ -2146,29 +1887,19 @@
             }
 
             currentDetailRows = [...targetData];
-            document.getElementById('detailsTitle').innerText = `🔍 Detail Data: ${desc} (Total ${currentDetailRows.length.toLocaleString()} items)`;
-            renderDetailFieldCheckboxes();
-            currentSortField = selectedDetailFields.length > 0 ? selectedDetailFields[0] : '';
+            document.getElementById('detailsTitle').innerText = `${desc} (${currentDetailRows.length.toLocaleString()} records)`;
             currentSortAsc = true;
-
-            const detailSec = document.getElementById('detailsSection');
-            detailSec.classList.remove('hidden');
-            renderDetailsTable();
-            detailSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showDetailDrawer();
         }
 
         function renderDetailFieldCheckboxes() {
             const container = document.getElementById('detailFieldCheckboxContainer');
             container.innerHTML = '';
             currentFields.forEach(field => {
-                const isChecked = selectedDetailFields.includes(field) ? 'checked' : '';
-                const safeFieldVal = field.replace(/"/g, '&quot;');
                 const label = document.createElement('label');
-                label.className = "inline-flex items-center gap-1.5 bg-blue-50/70 border border-blue-200 px-2.5 py-1 rounded-md cursor-pointer hover:bg-blue-100 transition-colors";
-                label.innerHTML = `
-                    <input type="checkbox" value="${safeFieldVal}" ${isChecked} onchange="updateSelectedDetailFields()" class="w-3 h-3 text-blue-600 rounded border-blue-300 focus:ring-blue-500 cursor-pointer">
-                    <span class="text-[11px] font-medium text-blue-900 select-none">${field}</span>
-                `;
+                label.className = 'check-label';
+                const checked = selectedDetailFields.includes(field) ? 'checked' : '';
+                label.innerHTML = `<input type="checkbox" value="${esc(field)}" ${checked} onchange="updateSelectedDetailFields()"><span>${esc(field)}</span>`;
                 container.appendChild(label);
             });
         }
@@ -2187,25 +1918,17 @@
             const thead = document.getElementById('detailsHead');
             const tbody = document.getElementById('detailsBody');
 
-            let headHTML = '<tr>';
-            selectedDetailFields.forEach(field => {
-                const sortIcon = currentSortField === field ? (currentSortAsc ? '▲' : '▼') : '↕';
-                const textColor = currentSortField === field ? 'text-blue-600 font-bold' : 'text-slate-400';
-                const safeFieldArg = field.replace(/'/g, "\\'");
-                headHTML += `<th onclick="sortDetails('${safeFieldArg}')" class="p-3 detail-sortable whitespace-nowrap min-w-[80px]">${field} <span class="${textColor} text-[10px] ml-1">${sortIcon}</span></th>`;
-            });
-            headHTML += '</tr>';
-            thead.innerHTML = headHTML;
+            thead.innerHTML = '<tr>' + selectedDetailFields.map((field, i) => {
+                const icon = currentSortField === field ? (currentSortAsc ? '▲' : '▼') : '';
+                return `<th class="sortable" data-sort="${icon}" onclick="sortDetails(selectedDetailFields[${i}])">${esc(field)}</th>`;
+            }).join('') + '</tr>';
 
-            tbody.innerHTML = currentDetailRows.map(row => {
-                let rowHTML = '<tr class="hover:bg-slate-50 transition-colors">';
-                selectedDetailFields.forEach(field => {
+            tbody.innerHTML = currentDetailRows.map(row =>
+                '<tr>' + selectedDetailFields.map(field => {
                     const val = row[field] !== undefined && row[field] !== null ? row[field] : '';
-                    rowHTML += `<td class="p-2.5 border-b border-slate-100 text-slate-700 whitespace-nowrap">${val}</td>`;
-                });
-                rowHTML += '</tr>';
-                return rowHTML;
-            }).join('');
+                    return `<td>${esc(val)}</td>`;
+                }).join('') + '</tr>'
+            ).join('');
         }
 
         function sortDetails(field) {
@@ -2271,6 +1994,24 @@
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+        }
+
+        function toggleSettings() {
+            const hidden = document.getElementById('settingsPanel').classList.toggle('hidden');
+            document.getElementById('settingsToggle').setAttribute('aria-expanded', !hidden);
+        }
+
+        function showDetailDrawer() {
+            hideTooltip();
+            renderDetailFieldCheckboxes();
+            currentSortField = selectedDetailFields.length > 0 ? selectedDetailFields[0] : '';
+            document.getElementById('detailsSection').classList.remove('hidden');
+            renderDetailsTable();
+            document.getElementById('detailsCloseBtn').focus();
+        }
+
+        function closeDetails() {
+            document.getElementById('detailsSection').classList.add('hidden');
         }
 
         // ==========================================
