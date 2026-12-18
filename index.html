@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Rev015: UI redesign of Rev014 (same detection / pivot logic, 2D charts) -->
-    <title>Crane Failure History Analyzer Rev015</title>
+    <!-- Rev016 -->
+    <title>Crane Failure History Analyzer Rev016</title>
     <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
     <script src="data/backup_data.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -41,6 +41,7 @@
         .btn-link { background: none; border: 0; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--blue); }
         .btn-link.quiet { color: var(--text-3); }
         .input, select { height: 36px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 0 10px; font-size: 13px; min-width: 0; }
+        .input-locked { background: var(--subtle); color: var(--text-3); cursor: not-allowed; }
         input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--blue); flex: none; }
         .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); margin-bottom: 6px; }
         .check-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-2); }
@@ -280,7 +281,7 @@
         <aside class="side">
             <div class="brand">
                 <strong>Crane Failure</strong>
-                <span>History Analyzer · Rev015</span>
+                <span>History Analyzer · Rev016</span>
             </div>
             <nav>
                 <button id="tabBtnMain" class="nav-item active" onclick="switchTab('main')">
@@ -332,7 +333,7 @@
                     </div>
 
                     <div id="settingsPanel" class="card hidden">
-                        <div class="field"><label for="mainDateField">Date column</label><select id="mainDateField" onchange="runHighFreqAnalysis()"></select></div>
+                        <div class="field"><label for="mainDateField">Date column</label><input type="text" id="mainDateField" class="input input-locked" value="Eq.ID" readonly disabled></div>
                         <div class="field"><label for="mainCraneField">Crane / equipment column</label><select id="mainCraneField" onchange="runHighFreqAnalysis()"></select></div>
                         <div class="field"><label for="mainFailureField">Failure type column</label><select id="mainFailureField" onchange="runHighFreqAnalysis()"></select></div>
                         <div class="field">
@@ -574,6 +575,14 @@
             "LCIT": "data/LCIT_20261116_152227.csv",
             "SBCP": "data/SBCP_20261116_152227.csv"
         };
+
+        // Allowed columns for Crane/Equipment and Failure Type selectors (Rev016)
+        const ALLOWED_ALERT_FIELDS = [
+            { key: 'eq.group', label: 'EQ.Group' },
+            { key: 'eq.id', label: 'Eq.ID' },
+            { key: 'cat(lv2)', label: 'Cat(Lv2)' },
+            { key: 'sub-cat(lv3)', label: 'Sub-cat(Lv3)' }
+        ];
 
         let currentDataRows = [];
         let currentFields = [];
@@ -876,7 +885,7 @@
 
         // Generate ~250 realistic synthetic crane failure records across 10 weeks
         function loadSampleData() {
-            const headers = ['Date', 'Week', 'EQ.Group', 'Crane', 'Cat(Lv2)', 'Sub-cat(Lv3)', 'Downtime(Min)', 'Description'];
+            const headers = ['Date', 'Week', 'EQ.Group', 'Eq.ID', 'Cat(Lv2)', 'Sub-cat(Lv3)', 'Downtime(Min)', 'Description'];
             const rows = [headers.join(',')];
 
             const baseDate = new Date('2026-12-15T09:00:00');
@@ -1008,34 +1017,44 @@
         // ==========================================
         // 5. MAIN PAGE: Auto-Detection & High-Frequency Engine
         // ==========================================
+        function resolveFieldByKey(key, fallbackLabel) {
+            return currentFields.find(f => f.toLowerCase() === key) || fallbackLabel;
+        }
+
         function initializeMainPageFields() {
-            const dateSel = document.getElementById('mainDateField');
+            const dateInput = document.getElementById('mainDateField');
             const craneSel = document.getElementById('mainCraneField');
             const failSel = document.getElementById('mainFailureField');
 
-            [dateSel, craneSel, failSel].forEach(sel => {
-                sel.innerHTML = '';
-                currentFields.forEach(f => sel.appendChild(new Option(f, f)));
+            // Keep Date column locked to "Eq.ID"
+            if (dateInput) dateInput.value = 'Eq.ID';
+
+            // Populate Crane / equipment column and Failure type column with ONLY the 4 allowed columns
+            const resolvedOptions = ALLOWED_ALERT_FIELDS.map(item => {
+                const exactHeader = resolveFieldByKey(item.key, item.label);
+                return { key: item.key, value: exactHeader, text: exactHeader };
             });
 
-            const dateMatch = currentFields.find(f => /^(date|start.?date|failure.?date|발생일|일자)$/i.test(f))
-                || currentFields.find(f => /date|발생일/i.test(f))
-                || currentFields.find(f => /week|주차|주치|ww/i.test(f))
-                || currentFields[0];
+            [craneSel, failSel].forEach(sel => {
+                sel.innerHTML = '';
+                resolvedOptions.forEach(opt => sel.appendChild(new Option(opt.text, opt.value)));
+            });
 
-            const craneMatch = currentFields.find(f => /^(crane|eq\.?id|crane.?no|eq\.?no|equipment|unit|asset)$/i.test(f))
-                || currentFields.find(f => /crane|eq\.?id|장비|호기/i.test(f))
-                || currentFields.find(f => /eq\.?group/i.test(f))
-                || currentFields[1] || currentFields[0];
+            const eqIdOpt = resolvedOptions.find(o => o.key === 'eq.id');
+            const eqGroupOpt = resolvedOptions.find(o => o.key === 'eq.group');
+            const subCatOpt = resolvedOptions.find(o => o.key === 'sub-cat(lv3)');
 
-            const failMatch = currentFields.find(f => /^sub-?cat/i.test(f))
-                || currentFields.find(f => /^cat\(lv2\)/i.test(f))
-                || currentFields.find(f => /failure|fault|cause|고장|원인/i.test(f))
-                || currentFields[2] || currentFields[0];
+            // Default Crane column to eq.id (or eq.group if eq.id is absent in CSV)
+            const hasEqIdInCsv = currentFields.some(f => f.toLowerCase() === 'eq.id');
+            const hasEqGroupInCsv = currentFields.some(f => f.toLowerCase() === 'eq.group');
+            if (hasEqIdInCsv || !hasEqGroupInCsv) {
+                if (eqIdOpt) craneSel.value = eqIdOpt.value;
+            } else if (eqGroupOpt) {
+                craneSel.value = eqGroupOpt.value;
+            }
 
-            if (dateMatch) dateSel.value = dateMatch;
-            if (craneMatch) craneSel.value = craneMatch;
-            if (failMatch) failSel.value = failMatch;
+            // Default Failure type column to sub-cat(lv3)
+            if (subCatOpt) failSel.value = subCatOpt.value;
         }
 
         function parseDateOrWeekValue(rawVal) {
@@ -1080,7 +1099,8 @@
             document.getElementById('mainEmptyState').classList.add('hidden');
             document.getElementById('mainDashboardContent').classList.remove('hidden');
 
-            const dateField = document.getElementById('mainDateField').value;
+            // Fixed Date column resolved case-insensitively against currentFields
+            const matchedDateField = currentFields.find(f => f.toLowerCase() === 'eq.id') || 'Eq.ID';
             const craneField = document.getElementById('mainCraneField').value;
             const failField = document.getElementById('mainFailureField').value;
             const cond3Weeks = parseInt(document.getElementById('cond3PeriodSelect').value, 10) || 4;
@@ -1091,7 +1111,7 @@
             const parsedRows = [];
 
             currentDataRows.forEach(row => {
-                const parsed = parseDateOrWeekValue(row[dateField]);
+                const parsed = parseDateOrWeekValue(row[matchedDateField]);
                 if (!parsed) return;
                 if (parsed.type === 'date') dateCount++;
                 else weekCount++;
@@ -1277,7 +1297,7 @@
         }
 
         // ==========================================
-        // 6. Interactive KPI Filter Control (Synchronizes Cards, 3D Chart & Table)
+        // 6. Interactive KPI Filter Control (Synchronizes Cards, Chart & Table)
         // ==========================================
         function setConditionFilter(filterKey) {
             activeConditionFilter = filterKey;
