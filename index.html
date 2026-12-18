@@ -158,6 +158,8 @@
         .strong { font-weight: 600; }
         .hit { color: var(--bad); font-weight: 700; }
         .dim { color: #b0b8c1; }
+        .count-btn { background: none; border: 0; padding: 2px 4px; border-radius: 4px; font: inherit; color: inherit; cursor: pointer; }
+        .count-btn:hover { text-decoration: underline; color: var(--blue); background: var(--blue-soft); }
         .sortable { cursor: pointer; user-select: none; }
         .sortable:hover { color: var(--text); }
         th[data-sort]::after { content: attr(data-sort); margin-left: 5px; font-size: 10px; color: var(--blue); }
@@ -333,7 +335,7 @@
                     </div>
 
                     <div id="settingsPanel" class="card hidden">
-                        <div class="field"><label for="mainDateField">Date column</label><input type="text" id="mainDateField" class="input input-locked" value="Eq.ID" readonly disabled></div>
+                        <div class="field"><label for="mainDateField">Date column</label><input type="text" id="mainDateField" class="input" value="Eq.ID" readonly disabled style="background: var(--subtle); color: var(--text-2); cursor: not-allowed;"></div>
                         <div class="field"><label for="mainCraneField">Crane / equipment column</label><select id="mainCraneField" onchange="runHighFreqAnalysis()"></select></div>
                         <div class="field"><label for="mainFailureField">Failure type column</label><select id="mainFailureField" onchange="runHighFreqAnalysis()"></select></div>
                         <div class="field">
@@ -367,8 +369,8 @@
                     <div class="kpis">
                         <button id="kpiCardAll" class="kpi active" aria-pressed="true" onclick="setConditionFilter('ALL')">
                             <span class="kpi-label">All alerts</span>
-                            <span class="kpi-value"><span id="kpiAllCount">0</span><small>alerts</small></span>
-                            <span class="kpi-desc">Reference date <span id="kpiRefDate">-</span></span>
+                            <span class="kpi-value"><span id="kpiAllCount">0</span><small>unique alerts</small></span>
+                            <span class="kpi-desc">Ref <span id="kpiRefDate">-</span><span id="kpiOverlapInfo"></span></span>
                         </button>
                         <button id="kpiCardCond1" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND1')">
                             <span class="kpi-label"><i class="dot c1"></i>Cond 1 · Frequent</span>
@@ -577,12 +579,7 @@
         };
 
         // Allowed columns for Crane/Equipment and Failure Type selectors (Rev016)
-        const ALLOWED_ALERT_FIELDS = [
-            { key: 'eq.group', label: 'EQ.Group' },
-            { key: 'eq.id', label: 'Eq.ID' },
-            { key: 'cat(lv2)', label: 'Cat(Lv2)' },
-            { key: 'sub-cat(lv3)', label: 'Sub-cat(Lv3)' }
-        ];
+        const ALLOWED_ALERT_FIELDS = ['eq.group', 'eq.id', 'cat(lv2)', 'sub-cat(lv3)'];
 
         let currentDataRows = [];
         let currentFields = [];
@@ -610,6 +607,7 @@
             cond2List: [],
             cond3List: [],
             allAlerts: [],
+            overlapCount: 0,
             recentWeeksLabels: [],
             cond3Weeks: 4,
             cond3MinCranes: 3,
@@ -1017,8 +1015,10 @@
         // ==========================================
         // 5. MAIN PAGE: Auto-Detection & High-Frequency Engine
         // ==========================================
-        function resolveFieldByKey(key, fallbackLabel) {
-            return currentFields.find(f => f.toLowerCase() === key) || fallbackLabel;
+        function resolveFieldName(targetName) {
+            if (!targetName) return targetName;
+            const lower = String(targetName).toLowerCase();
+            return currentFields.find(f => f.toLowerCase() === lower) || targetName;
         }
 
         function initializeMainPageFields() {
@@ -1029,42 +1029,31 @@
             // Keep Date column locked to "Eq.ID"
             if (dateInput) dateInput.value = 'Eq.ID';
 
-            // Populate Crane / equipment column and Failure type column with ONLY the 4 allowed columns
-            const resolvedOptions = ALLOWED_ALERT_FIELDS.map(item => {
-                const exactHeader = resolveFieldByKey(item.key, item.label);
-                return { key: item.key, value: exactHeader, text: exactHeader };
-            });
-
+            // Populate Crane / equipment column and Failure type column with ONLY the 4 exact options
             [craneSel, failSel].forEach(sel => {
                 sel.innerHTML = '';
-                resolvedOptions.forEach(opt => sel.appendChild(new Option(opt.text, opt.value)));
+                ALLOWED_ALERT_FIELDS.forEach(opt => sel.appendChild(new Option(opt, opt)));
             });
 
-            const eqIdOpt = resolvedOptions.find(o => o.key === 'eq.id');
-            const eqGroupOpt = resolvedOptions.find(o => o.key === 'eq.group');
-            const subCatOpt = resolvedOptions.find(o => o.key === 'sub-cat(lv3)');
-
-            // Default Crane column to eq.id (or eq.group if eq.id is absent in CSV)
-            const hasEqIdInCsv = currentFields.some(f => f.toLowerCase() === 'eq.id');
-            const hasEqGroupInCsv = currentFields.some(f => f.toLowerCase() === 'eq.group');
-            if (hasEqIdInCsv || !hasEqGroupInCsv) {
-                if (eqIdOpt) craneSel.value = eqIdOpt.value;
-            } else if (eqGroupOpt) {
-                craneSel.value = eqGroupOpt.value;
-            }
-
-            // Default Failure type column to sub-cat(lv3)
-            if (subCatOpt) failSel.value = subCatOpt.value;
+            // Default Crane column to eq.id and Failure type column to sub-cat(lv3)
+            craneSel.value = 'eq.id';
+            failSel.value = 'sub-cat(lv3)';
         }
 
         function parseDateOrWeekValue(rawVal) {
             if (rawVal === undefined || rawVal === null || rawVal === '') return null;
             const str = String(rawVal).trim();
 
-            if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(str)) {
-                const normalized = str.replace(/[/.]/g, '-').slice(0, 10);
-                const d = new Date(normalized + 'T00:00:00');
-                if (!isNaN(d.getTime())) return { type: 'date', ms: d.getTime(), label: normalized };
+            const ymd = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+            if (ymd) {
+                const yr = parseInt(ymd[1], 10);
+                const mo = parseInt(ymd[2], 10);
+                const dy = parseInt(ymd[3], 10);
+                const ms = Date.UTC(yr, mo - 1, dy);
+                if (!isNaN(ms)) {
+                    const label = `${yr}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+                    return { type: 'date', ms, label };
+                }
             }
 
             const isoWk = str.match(/^(\d{2,4})[-_ ]?[Ww](\d{1,2})$/);
@@ -1084,7 +1073,8 @@
             const parsed = Date.parse(str);
             if (!isNaN(parsed)) {
                 const d = new Date(parsed);
-                return { type: 'date', ms: d.getTime(), label: d.toISOString().slice(0, 10) };
+                const ms = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+                return { type: 'date', ms, label: new Date(ms).toISOString().slice(0, 10) };
             }
             return null;
         }
@@ -1099,29 +1089,45 @@
             document.getElementById('mainEmptyState').classList.add('hidden');
             document.getElementById('mainDashboardContent').classList.remove('hidden');
 
-            // Fixed Date column resolved case-insensitively against currentFields
-            const matchedDateField = currentFields.find(f => f.toLowerCase() === 'eq.id') || 'Eq.ID';
-            const craneField = document.getElementById('mainCraneField').value;
-            const failField = document.getElementById('mainFailureField').value;
+            // Resolve fixed "Eq.ID" date column first; fall back to Date/Week only if 0 parseable rows
+            const craneField = resolveFieldName(document.getElementById('mainCraneField').value);
+            const failField = resolveFieldName(document.getElementById('mainFailureField').value);
             const cond3Weeks = parseInt(document.getElementById('cond3PeriodSelect').value, 10) || 4;
             const cond3MinCranes = parseInt(document.getElementById('cond3MinCranes').value, 10) || 3;
             const cond3MinCount = parseInt(document.getElementById('cond3MinCount').value, 10) || 4;
 
-            let dateCount = 0, weekCount = 0;
-            const parsedRows = [];
-
-            currentDataRows.forEach(row => {
-                const parsed = parseDateOrWeekValue(row[matchedDateField]);
-                if (!parsed) return;
-                if (parsed.type === 'date') dateCount++;
-                else weekCount++;
-                parsedRows.push({
-                    raw: row,
-                    time: parsed,
-                    crane: String(row[craneField] || '(Unknown)').trim(),
-                    failure: String(row[failField] || '(Unknown)').trim()
+            const collectParsedRows = (fieldName) => {
+                let dCount = 0, wCount = 0;
+                const list = [];
+                currentDataRows.forEach(row => {
+                    const parsed = parseDateOrWeekValue(row[fieldName]);
+                    if (!parsed) return;
+                    if (parsed.type === 'date') dCount++;
+                    else wCount++;
+                    list.push({
+                        raw: row,
+                        time: parsed,
+                        crane: String(row[craneField] || '(Unknown)').trim(),
+                        failure: String(row[failField] || '(Unknown)').trim()
+                    });
                 });
-            });
+                return { list, dCount, wCount };
+            };
+
+            let activeDateField = resolveFieldName('Eq.ID');
+            let parsedBundle = collectParsedRows(activeDateField);
+
+            if (parsedBundle.list.length === 0) {
+                const fallbackField = currentFields.find(f => /^(date|start.?date|failure.?date|발생일|일자)$/i.test(f))
+                    || currentFields.find(f => /date|발생일/i.test(f))
+                    || currentFields.find(f => /week|주차|주치|ww/i.test(f));
+                if (fallbackField) {
+                    activeDateField = fallbackField;
+                    parsedBundle = collectParsedRows(fallbackField);
+                }
+            }
+
+            const { list: parsedRows, dCount: dateCount, wCount: weekCount } = parsedBundle;
 
             if (parsedRows.length === 0) {
                 document.getElementById('detectedPeriodInfo').innerText = 'No valid date/week values found in selected column.';
@@ -1140,17 +1146,17 @@
 
             validRows.forEach(r => {
                 if (useDateMode) {
-                    const diffDays = (maxVal - r.time.ms) / 86400000;
+                    const diffDays = Math.round((maxVal - r.time.ms) / 86400000);
                     r.weekBucket = Math.floor(diffDays / 7);
-                    r.in2W = diffDays <= 14;
-                    r.in4W = diffDays <= 28;
-                    r.in8W = diffDays <= 56;
+                    r.in2W = diffDays >= 0 && diffDays < 14;
+                    r.in4W = diffDays >= 0 && diffDays < 28;
+                    r.in8W = diffDays >= 0 && diffDays < 56;
                 } else {
                     const diffWks = maxVal - r.time.index;
                     r.weekBucket = diffWks;
-                    r.in2W = diffWks < 2;
-                    r.in4W = diffWks < 4;
-                    r.in8W = diffWks < 8;
+                    r.in2W = diffWks >= 0 && diffWks < 2;
+                    r.in4W = diffWks >= 0 && diffWks < 4;
+                    r.in8W = diffWks >= 0 && diffWks < 8;
                 }
             });
 
@@ -1221,6 +1227,9 @@
                         displayCount: isCond1 ? c4 : c8,
                         isCond1, isCond2, isCond3: false,
                         latestLabel: item.latestLabel,
+                        rows2W: item.rows2W,
+                        rows4W: item.rows4W,
+                        rows8W: item.rows8W,
                         rows: isCond2 ? item.rows8W : item.rows4W,
                         weekCounts: item.weekCounts
                     };
@@ -1241,6 +1250,9 @@
                         crane: `Fleet (${cranesArr.length} cranes: ${cranesArr.slice(0, 3).join(', ')}${cranesArr.length > 3 ? '...' : ''})`,
                         shortCrane: `Fleet (${cranesArr.length})`,
                         cranesList: cranesArr,
+                        cranes2W: [...fm.cranes2W].sort(),
+                        cranes4W: [...fm.cranes4W].sort(),
+                        cranes8W: [...fm.cranes8W].sort(),
                         affectedCranesCount: cranesArr.length,
                         failure: fm.failure,
                         c2: fm.rows2W.length,
@@ -1249,6 +1261,9 @@
                         displayCount: targetRows.length,
                         isCond1: false, isCond2: false, isCond3: true,
                         latestLabel: fm.latestLabel,
+                        rows2W: fm.rows2W,
+                        rows4W: fm.rows4W,
+                        rows8W: fm.rows8W,
                         rows: targetRows,
                         weekCounts: fm.weekCounts
                     });
@@ -1260,6 +1275,8 @@
             cond2List.sort((a, b) => b.c8 - a.c8 || b.c2 - a.c2);
             cond3List.sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || b.displayCount - a.displayCount);
 
+            const overlapCount = pairAlerts.filter(a => a.isCond1 && a.isCond2).length;
+
             const recentWeeksLabels = [];
             for (let i = 7; i >= 0; i--) recentWeeksLabels.push(i === 0 ? 'Latest (W-0)' : `W-${i}`);
 
@@ -1270,6 +1287,7 @@
                 cond2List,
                 cond3List,
                 allAlerts: [...pairAlerts, ...cond3List],
+                overlapCount,
                 recentWeeksLabels,
                 cond3Weeks,
                 cond3MinCranes,
@@ -1281,8 +1299,9 @@
         }
 
         function updateMainPageKPIs() {
-            const { refLabel, cond1List, cond2List, cond3List, allAlerts, cond3Weeks, cond3MinCranes, cond3MinCount } = analysisResult;
+            const { refLabel, cond1List, cond2List, cond3List, allAlerts, overlapCount, cond3Weeks, cond3MinCranes, cond3MinCount } = analysisResult;
             document.getElementById('kpiRefDate').innerText = refLabel;
+            document.getElementById('kpiOverlapInfo').innerText = overlapCount > 0 ? ` · ${overlapCount} Cond 1&2 overlaps merged` : '';
             document.getElementById('detectedPeriodInfo').innerText = `${currentDataRows.length.toLocaleString()} rows analyzed`;
 
             document.getElementById('kpiAllCount').innerText = allAlerts.length;
@@ -1390,8 +1409,24 @@
             return 8;
         }
 
+        function getRowsForWindow(alertItem, weeks) {
+            if (!alertItem) return [];
+            if (weeks === 2) return alertItem.rows2W || [];
+            if (weeks === 4) return alertItem.rows4W || [];
+            return alertItem.rows8W || [];
+        }
+
         function windowCount(it, weeks) {
-            return weeks === 2 ? it.c2 : (weeks === 4 ? it.c4 : it.c8);
+            return getRowsForWindow(it, weeks).length;
+        }
+
+        function getActiveAlertWindow(alertItem) {
+            if (activeConditionFilter === 'COND1') return 4;
+            if (activeConditionFilter === 'COND2') return 8;
+            if (activeConditionFilter === 'COND3') return analysisResult.cond3Weeks;
+            if (alertItem && alertItem.isCond3) return analysisResult.cond3Weeks;
+            if (alertItem && alertItem.isCond2) return 8;
+            return 4;
         }
 
         function visibleRows(sorted) {
@@ -1429,7 +1464,7 @@
                     .join('');
                 const name = it.isCond3 ? [it.failure, craneName(it)] : [`${it.crane} · ${it.failure}`, conditionKeys(it).map(k => k[1].split(' · ')[1]).join(' + ')];
                 return `
-                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}])" ${tip(tipText(it))}>
+                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], ${weeks})" ${tip(tipText(it))}>
                         <span class="rank-no">${rank}</span>
                         <span class="row-name"><b>${esc(name[0])}</b><span>${conditionDots(it)} ${esc(name[1])}</span></span>
                         <span class="bar-line">
@@ -1464,7 +1499,7 @@
                     return `<span class="cell" ${style} ${tip(`${labels[wi]}: ${v} failure(s)\n${it.crane}\n${it.failure}`)}>${v || ''}</span>`;
                 }).join('');
                 return `
-                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}])">
+                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], 8)">
                         <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(craneName(it))}</span></span>
                         ${cells}
                         <span class="total">${it.weekCounts.reduce((a, v) => a + v, 0)}</span>
@@ -1482,21 +1517,25 @@
         }
 
         function renderSpreadChart(items) {
-            const sorted = [...items].sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || b.displayCount - a.displayCount);
+            const sorted = [...items].sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || windowCount(b, getActiveAlertWindow(b)) - windowCount(a, getActiveAlertWindow(a)));
             const maxCranes = Math.max(...sorted.map(it => it.affectedCranesCount || 1), 1);
-            const maxCount = Math.max(...sorted.map(it => it.displayCount), 1);
+            const maxCount = Math.max(...sorted.map(it => windowCount(it, getActiveAlertWindow(it))), 1);
             const bar = (value, max) => `
                 <span class="bar-line">
                     <span class="bar-track"><span class="bar" style="width:${value / max * 100}%"><i style="flex:1"></i></span></span>
                     <span class="bar-num">${value}</span>
                 </span>`;
 
-            const rows = visibleRows(sorted).map((it, i) => `
-                <button class="chart-row" onclick="openAlertDetails(chartItems[${i}])" ${tip(`${it.failure}\nCranes: ${it.cranesList.join(', ')}\n${tipText(it).split('\n').slice(2).join('\n')}`)}>
+            const rows = visibleRows(sorted).map((it, i) => {
+                const w = getActiveAlertWindow(it);
+                const cnt = windowCount(it, w);
+                return `
+                <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], ${w})" ${tip(`${it.failure}\nCranes: ${it.cranesList.join(', ')}\nWindow: Last ${w}W (${cnt} failures)\n${tipText(it).split('\n').slice(2).join('\n')}`)}>
                     <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(it.cranesList.join(', '))}</span></span>
                     ${bar(it.affectedCranesCount || 1, maxCranes)}
-                    ${bar(it.displayCount, maxCount)}
-                </button>`).join('');
+                    ${bar(cnt, maxCount)}
+                </button>`;
+            }).join('');
 
             return {
                 help: 'A long "cranes affected" bar means a fleet-wide problem, not a single-machine one.',
@@ -1560,32 +1599,42 @@
                 return;
             }
 
-            tbody.innerHTML = list.map((item, idx) => `
+            const countCell = (idx, count, weeks, extraClass = '') => {
+                if (count <= 0) return `<td class="num dim">0</td>`;
+                return `<td class="num ${extraClass}"><button type="button" class="count-btn" title="View ${count} record(s) from Last ${weeks}W" onclick="openAlertDetailsByIndex(${idx}, ${weeks})">${count}</button></td>`;
+            };
+
+            tbody.innerHTML = list.map((item, idx) => {
+                const w = getActiveAlertWindow(item);
+                return `
                 <tr>
                     <td><div class="badges">${conditionBadges(item)}</div></td>
                     <td class="strong">${esc(item.crane)}</td>
                     <td>${esc(item.failure)}</td>
-                    <td class="num ${item.c2 > 0 ? 'strong' : 'dim'}">${item.c2}</td>
-                    <td class="num ${item.c4 >= 3 ? 'hit' : ''}">${item.c4}</td>
-                    <td class="num">${item.c8}</td>
+                    ${countCell(idx, item.c2, 2, 'strong')}
+                    ${countCell(idx, item.c4, 4, item.c4 >= 3 ? 'hit' : '')}
+                    ${countCell(idx, item.c8, 8, '')}
                     <td style="white-space:nowrap">${esc(item.latestLabel)}</td>
-                    <td class="num"><button class="btn btn-sm" onclick="openAlertDetailsByIndex(${idx})">Details</button></td>
-                </tr>`).join('');
+                    <td class="num"><button class="btn btn-sm" onclick="openAlertDetailsByIndex(${idx}, ${w})">Details (${w}W)</button></td>
+                </tr>`;
+            }).join('');
         }
 
-        function openAlertDetailsByIndex(idx) {
+        function openAlertDetailsByIndex(idx, weeks) {
             const list = getFilteredAlertsList();
-            if (list[idx]) openAlertDetails(list[idx]);
+            if (list[idx]) openAlertDetails(list[idx], weeks);
         }
 
-        function openAlertDetails(alertItem) {
-            if (!alertItem || !alertItem.rows || alertItem.rows.length === 0) {
+        function openAlertDetails(alertItem, weeks) {
+            const targetWeeks = weeks || getActiveAlertWindow(alertItem);
+            const rows = getRowsForWindow(alertItem, targetWeeks);
+            if (!alertItem || !rows || rows.length === 0) {
                 showToast('No detail records available.', 'warning');
                 return;
             }
-            currentDetailRows = [...alertItem.rows];
+            currentDetailRows = [...rows];
             document.getElementById('detailsTitle').innerText =
-                `${alertItem.crane} · ${alertItem.failure} (${currentDetailRows.length} records)`;
+                `${alertItem.crane} · ${alertItem.failure} · Last ${targetWeeks}W (${currentDetailRows.length} records)`;
             currentSortAsc = false;
             showDetailDrawer();
         }
