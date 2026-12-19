@@ -1,605 +1,54 @@
-<!DOCTYPE html>
-<html lang="en">
+<!-- ... existing code ... -->
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Rev016 02 -->
-    <title>Crane Failure History Analyzer Rev016 02</title>
+    <!-- Rev016 03 -->
+    <title>Crane Failure History Analyzer Rev016 03</title>
     <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
-    <script src="data/backup_data.js"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-    <style>
-        :root {
-            --bg: #f4f5f7; --surface: #ffffff; --subtle: #f9fafb;
-            --line: #e8ebee; --line-strong: #d5dade;
-            --text: #191f28; --text-2: #4e5968; --text-3: #6b7684;
-            --blue: #2272eb; --blue-hover: #1b64da; --blue-soft: #ebf3fe;
-            --c1: #e5484d; --c2: #f08c00; --c3: #7c5cfc;
-            --r1: #1651b0; --r2: #3b82f0; --r3: #7aaef5;
-            --good: #0f8a5f; --bad: #d92d36;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        .hidden { display: none !important; }
-        body {
-            font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
-            background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
-            -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
-        }
-        button, input, select { font: inherit; color: inherit; }
-        button { cursor: pointer; }
-        :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-        h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-        h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-        .muted { color: var(--text-3); font-size: 13px; }
-
-        /* ---------- controls ---------- */
-        .btn { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-        .btn:hover { background: var(--subtle); color: var(--text); }
-        .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-        .btn-primary:hover { background: var(--blue-hover); color: #fff; }
-        .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
-        .btn-link { background: none; border: 0; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--blue); }
-        .btn-link.quiet { color: var(--text-3); }
-        .input, select { height: 36px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 0 10px; font-size: 13px; min-width: 0; }
-        .input-locked { background: var(--subtle); color: var(--text-3); cursor: not-allowed; }
-        input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--blue); flex: none; }
-        .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); margin-bottom: 6px; }
-        .check-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-2); }
-
-        /* ---------- app shell ---------- */
-        #dashboardView { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
-        .side { background: var(--surface); border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; }
-        .brand { padding: 0 10px; }
-        .brand strong { display: block; font-size: 15px; letter-spacing: -0.02em; }
-        .brand span { font-size: 12px; color: var(--text-3); }
-        .side nav { display: flex; flex-direction: column; gap: 4px; }
-        .nav-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: none; font-size: 14px; font-weight: 600; color: var(--text-2); text-align: left; }
-        .nav-item:hover { background: var(--subtle); }
-        .nav-item.active { background: var(--blue-soft); color: var(--blue-hover); }
-        .count-pill { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #fdecec; color: var(--bad); }
-        .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
-        .side-foot .nav-item { font-size: 13px; font-weight: 500; color: var(--text-3); }
-        .main { padding: 24px 28px 48px; min-width: 0; max-width: 1400px; width: 100%; }
-
-        .topbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-        .source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .source select { width: 150px; }
-        .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 4px; }
-        #syncStatus { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
-        #syncStatus::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #b0b8c1; }
-        #syncStatus.busy { color: var(--blue); } #syncStatus.busy::before { background: var(--blue); }
-        #syncStatus.ok { color: var(--good); } #syncStatus.ok::before { background: var(--good); }
-        #syncStatus.err { color: var(--bad); } #syncStatus.err::before { background: var(--bad); }
-
-        .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
-        .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-        .card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-        .card-body { padding: 20px; }
-        .stack { display: flex; flex-direction: column; gap: 16px; }
-        .empty { padding: 56px 20px; text-align: center; color: var(--text-3); }
-        .empty h2 { color: var(--text); margin-bottom: 6px; }
-        .empty p { max-width: 460px; margin: 0 auto; font-size: 13px; }
-        .empty .btn { margin-top: 20px; }
-
-        /* ---------- settings ---------- */
-        .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-        #settingsPanel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; padding: 18px 20px; }
-
-        /* ---------- KPI cards ---------- */
-        .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-        .kpi { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
-        .kpi:hover { border-color: var(--line-strong); }
-        .kpi.active { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
-        .kpi-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-        .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-        .kpi-value { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
-        .kpi-value small { font-size: 13px; font-weight: 500; color: var(--text-3); margin-left: 4px; letter-spacing: 0; }
-        .kpi-desc { font-size: 12px; color: var(--text-3); }
-
-        /* ---------- badges ---------- */
-        .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #f2f4f6; color: var(--text-2); white-space: nowrap; }
-        .badge.c1 { background: #fdecec; } .badge.c2 { background: #fff3e0; } .badge.c3 { background: #f0ecff; }
-        .badge.c1 .dot, .dot.c1 { background: var(--c1); }
-        .badge.c2 .dot, .dot.c2 { background: var(--c2); }
-        .badge.c3 .dot, .dot.c3 { background: var(--c3); }
-        .badge .dot { width: 6px; height: 6px; }
-        .badges { display: flex; gap: 4px; }
-
-        /* ---------- charts ---------- */
-        .seg { display: inline-flex; background: #f2f4f6; border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap; }
-        .seg button { border: 0; background: none; padding: 5px 14px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--text-3); }
-        .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-        .chart-help { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 14px; }
-        .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-2); }
-        .legend span { display: inline-flex; align-items: center; gap: 6px; }
-        .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-
-        .chart-row { display: grid; align-items: center; gap: 16px; width: 100%; padding: 8px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
-        button.chart-row:hover { background: var(--subtle); }
-        .chart-row.colhead { font-size: 12px; font-weight: 600; color: var(--text-3); padding-top: 0; }
-        .row-name { min-width: 0; }
-        .row-name b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .row-name > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
-        .row-name .dot { width: 6px; height: 6px; margin-right: -2px; }
-
-        .rank .chart-row { grid-template-columns: 20px minmax(160px, 260px) minmax(0, 1fr); }
-        .group-title { display: flex; gap: 8px; font-size: 13px; font-weight: 700; padding: 18px 8px 6px; border-bottom: 1px solid var(--line-strong); }
-        .group-title:first-child { padding-top: 0; }
-        .group-title span { color: var(--text-3); font-weight: 500; }
-        .rank-no { font-size: 12px; font-weight: 700; color: var(--text-3); text-align: right; }
-        .bar-line { display: flex; align-items: center; gap: 8px; }
-        .bar-track { flex: 1; min-width: 0; }
-        .bar { display: flex; gap: 2px; height: 18px; }
-        .bar i { display: block; height: 100%; min-width: 3px; }
-        .bar i:last-child { border-radius: 0 4px 4px 0; }
-        .bar-num { width: 28px; font-size: 13px; font-weight: 700; }
-
-        .heat-wrap { overflow-x: auto; }
-        .heat { min-width: 760px; }
-        .heat .chart-row { grid-template-columns: minmax(180px, 240px) repeat(8, minmax(40px, 1fr)) 48px; gap: 2px; padding: 2px 8px; border-bottom: 0; }
-        .heat .row-name { padding-right: 12px; }
-        .heat .colhead { padding-bottom: 6px; text-align: center; }
-        .cell { height: 38px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: #f4f5f7; }
-        .total { text-align: right; font-weight: 700; font-size: 13px; }
-
-        .spread .chart-row { grid-template-columns: minmax(180px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
-        .spread .bar i { background: var(--r2); }
-
-        .more { display: flex; margin: 12px auto 0; }
-        #tooltip { position: fixed; z-index: 120; pointer-events: none; background: #191f28; color: #fff; font-size: 12px; line-height: 1.6; padding: 8px 12px; border-radius: 8px; max-width: 300px; white-space: pre-line; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
-
-        /* ---------- tables ---------- */
-        .table-scroll { overflow: auto; max-height: 460px; }
-        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-        th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
-        thead th { position: sticky; top: 0; z-index: 2; background: var(--subtle); font-size: 12px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
-        tbody tr:hover td { background: var(--subtle); }
-        .num { text-align: right; }
-        .strong { font-weight: 600; }
-        .hit { color: var(--bad); font-weight: 700; }
-        .dim { color: #b0b8c1; }
-        .count-btn { background: none; border: 0; padding: 2px 4px; border-radius: 4px; font: inherit; color: inherit; cursor: pointer; }
-        .count-btn:hover { text-decoration: underline; color: var(--blue); background: var(--blue-soft); }
-        .sortable { cursor: pointer; user-select: none; }
-        .sortable:hover { color: var(--text); }
-        th[data-sort]::after { content: attr(data-sort); margin-left: 5px; font-size: 10px; color: var(--blue); }
-        td.empty-cell { padding: 36px; text-align: center; color: var(--text-3); }
-
-        #pivotTable th, #pivotTable td { white-space: nowrap; }
-        #pivotTable th:not(:first-child), #pivotTable td:not(:first-child) { text-align: right; min-width: 90px; }
-        #pivotTable th:first-child, #pivotTable td:first-child { position: sticky; left: 0; border-right: 1px solid var(--line); font-weight: 600; min-width: 150px; }
-        #pivotTable td:first-child { background: var(--surface); }
-        #pivotTable thead th:first-child { z-index: 3; }
-        #pivotTable tr.grand td { background: #f2f4f6; font-weight: 700; }
-        #pivotTable .row-total { font-weight: 700; }
-        #pivotTable td.pivot-cell { cursor: pointer; }
-        #pivotTable tbody td.pivot-cell:hover { background: var(--blue-soft); color: var(--blue-hover); }
-
-        /* ---------- pivot filters ---------- */
-        .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-        .filter-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-        .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
-        .check-list { border: 1px solid var(--line); border-radius: 8px; height: 156px; overflow-y: auto; padding: 4px; }
-        .check-list > p { padding: 8px; font-size: 12px; color: var(--text-3); }
-        .filter-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
-        .filter-item:hover { background: var(--subtle); }
-
-        /* ---------- detail drawer ---------- */
-        #detailsSection { position: fixed; inset: 0; z-index: 60; background: rgba(25,31,40,.36); display: flex; justify-content: flex-end; }
-        .drawer { width: min(920px, 100%); height: 100%; background: var(--surface); display: flex; flex-direction: column; box-shadow: -12px 0 40px rgba(0,0,0,.12); animation: slide .2s ease-out; }
-        @keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-        .drawer .table-scroll { flex: 1; max-height: none; min-height: 0; }
-        .drawer td { white-space: nowrap; }
-        .columns { padding: 12px 20px; border-bottom: 1px solid var(--line); }
-        #detailFieldCheckboxContainer { display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 96px; overflow-y: auto; margin-top: 8px; }
-
-        /* ---------- login, modals, toast ---------- */
-        #loginView { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; }
-        .login-card { width: 100%; max-width: 380px; background: var(--surface); border-radius: 18px; padding: 36px 32px; box-shadow: 0 8px 32px rgba(25,31,40,.06); display: flex; flex-direction: column; gap: 16px; }
-        .login-card .input { height: 46px; font-size: 14px; }
-        .login-card .btn-primary { height: 46px; font-size: 14px; width: 100%; }
-        .pw-wrap { position: relative; }
-        .pw-wrap .input { padding-right: 60px; }
-        .pw-wrap button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
-        .error-box { background: #fdecec; color: var(--bad); border-radius: 8px; padding: 9px 12px; font-size: 13px; }
-        .overlay { position: fixed; inset: 0; z-index: 90; background: rgba(25,31,40,.44); display: flex; align-items: center; justify-content: center; padding: 16px; }
-        .modal { width: 100%; max-width: 360px; background: var(--surface); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
-        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
-        #changePwMsg { font-size: 12px; color: var(--bad); }
-        #toastContainer { position: fixed; top: 20px; right: 20px; z-index: 110; display: flex; flex-direction: column; gap: 8px; }
-        .toast { padding: 12px 16px; border-radius: 10px; background: #333d4b; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.16); max-width: 380px; }
-        .toast.success { background: var(--good); } .toast.error { background: var(--bad); } .toast.warning { background: #9a5b00; }
-        @keyframes shake { 0%,100% { transform: none; } 20%,60% { transform: translateX(-6px); } 40%,80% { transform: translateX(6px); } }
-        .shake { animation: shake .35s ease-in-out; }
-
-        @media (max-width: 1100px) {
-            .kpis, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .grid-3 { grid-template-columns: minmax(0, 1fr); }
-        }
-        @media (max-width: 860px) {
-            #dashboardView { grid-template-columns: minmax(0, 1fr); align-content: start; }
-            .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-            .side nav, .side-foot { flex-direction: row; }
-            .side-foot { margin: 0 0 0 auto; }
-            .main { padding: 16px 14px 40px; }
-            #settingsPanel { grid-template-columns: minmax(0, 1fr); }
-            .rank .chart-row { grid-template-columns: 20px minmax(0, 1fr); }
-            .rank .bar-line { grid-column: 2; }
-            .spread .chart-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-            .spread .colhead { display: none; }
-        }
-        @media (max-width: 560px) {
-            .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-            .grid-4 { grid-template-columns: minmax(0, 1fr); }
-            .nav-item { white-space: nowrap; }
-            .brand { width: 100%; }
-        }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
-    </style>
-</head>
-<body>
-
-    <div id="toastContainer" aria-live="polite"></div>
-    <div id="tooltip" class="hidden"></div>
-
-    <div id="customConfirmModal" class="overlay hidden">
-        <div class="modal" role="dialog" aria-modal="true">
-            <h2 id="confirmModalTitle">Confirmation</h2>
-            <p id="confirmModalMessage" class="muted" style="white-space: pre-line"></p>
-            <div class="modal-actions">
-                <button id="confirmCancelBtn" class="btn">Cancel</button>
-                <button id="confirmOkBtn" class="btn btn-primary">Confirm</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 1. Login -->
-    <div id="loginView">
-        <div class="login-card">
-            <div>
-                <h1>Crane Failure History Analyzer</h1>
-                <p class="muted">Enter the administrator password.</p>
-            </div>
-            <form id="loginForm" onsubmit="handleLogin(event)" class="stack">
-                <div class="field">
-                    <label for="loginPassword">Password</label>
-                    <div class="pw-wrap">
-                        <input type="password" id="loginPassword" class="input" autocomplete="current-password" placeholder="Enter your password" required>
-                        <button type="button" class="btn-link quiet" tabindex="-1" onclick="togglePasswordVisibility('loginPassword', 'eyeIconLogin')"><span id="eyeIconLogin">Show</span></button>
-                    </div>
-                    <div id="capsLockWarning" class="hidden" style="color:#9a5b00; font-size:12px; margin-top:6px">Caps Lock is on.</div>
-                </div>
-                <div id="loginErrorMsg" class="error-box hidden"><span id="loginErrorText">Incorrect password.</span></div>
-                <label class="check-label"><input type="checkbox" id="rememberMeCheckbox"> Keep me logged in (30 days)</label>
-                <button type="submit" class="btn btn-primary">Login</button>
-            </form>
-            <button type="button" class="btn-link quiet" onclick="resetPasswordFromLogin()">Forgot password? Reset to default</button>
-        </div>
-    </div>
-
-    <!-- 2. App -->
-    <div id="dashboardView" class="hidden">
+<!-- ... existing code ... -->
         <aside class="side">
             <div class="brand">
                 <strong>Crane Failure</strong>
-                <span>History Analyzer · Rev016 02</span>
+                <span>History Analyzer · Rev016 03</span>
             </div>
             <nav>
-                <button id="tabBtnMain" class="nav-item active" onclick="switchTab('main')">
-                    <span>Alerts</span>
-                    <span id="mainAlertBadgeCount" class="count-pill hidden">0</span>
-                </button>
-                <button id="tabBtnPivot" class="nav-item" onclick="switchTab('pivot')"><span>Pivot Analysis</span></button>
-            </nav>
-            <div class="side-foot">
-                <button class="nav-item" onclick="openChangePasswordModal()">Change password</button>
-                <button class="nav-item" onclick="handleLogout()">Logout</button>
-            </div>
-        </aside>
-
-        <main class="main">
-            <div class="topbar">
-                <div>
-                    <h1 id="pageTitle">High-Frequency Failure Alerts</h1>
-                    <div class="meta-line">
-                        <span id="syncStatus">Standby</span>
-                        <span id="activeFileInfo" class="muted">No data loaded</span>
-                    </div>
-                </div>
-                <div class="source">
-                    <select id="buSelect" onchange="loadCSVByBU()" aria-label="Terminal BU">
-                        <option value="">Select BU</option>
-                        <option value="BNCT">BNCT</option>
-                        <option value="LCIT">LCIT</option>
-                        <option value="SBCP">SBCP</option>
-                    </select>
-                    <button type="button" class="btn" onclick="document.getElementById('localFileInput').click()">Open CSV</button>
-                    <input type="file" id="localFileInput" accept=".csv" onchange="handleLocalFileUpload(event)" class="hidden">
-                    <button type="button" class="btn" onclick="loadSampleData()" title="Generate ~250 synthetic crane failure records across 10 weeks">Load sample data</button>
-                </div>
-            </div>
-
-            <!-- TAB 1: Alerts -->
-            <section id="mainPageTab">
-                <div id="mainEmptyState" class="card empty">
-                    <h2>No data loaded yet</h2>
-                    <p>Select a terminal BU, open a CSV file, or load sample data. Frequent, recurring and multi-crane failures are detected automatically.</p>
-                    <button class="btn btn-primary" onclick="loadSampleData()">Load sample data (~250 rows)</button>
-                </div>
-
-                <div id="mainDashboardContent" class="hidden stack">
-                    <div class="toolbar">
-                        <span id="detectedPeriodInfo" class="muted">Calculating reference window...</span>
-                        <button class="btn btn-sm" id="settingsToggle" aria-expanded="false" onclick="toggleSettings()">Detection settings</button>
-                    </div>
-
-                    <div id="settingsPanel" class="card hidden">
-                        <div class="field"><label for="mainDateField">Date column</label><input type="text" id="mainDateField" class="input" value="Eq.ID" readonly disabled style="background: var(--subtle); color: var(--text-2); cursor: not-allowed;"></div>
-                        <div class="field"><label for="mainCraneField">Crane / equipment column</label><select id="mainCraneField" onchange="runHighFreqAnalysis()"></select></div>
-                        <div class="field"><label for="mainFailureField">Failure type column</label><select id="mainFailureField" onchange="runHighFreqAnalysis()"></select></div>
-                        <div class="field">
-                            <label for="cond3PeriodSelect">Condition 3: window</label>
-                            <select id="cond3PeriodSelect" onchange="runHighFreqAnalysis()">
-                                <option value="2">Last 2 weeks</option>
-                                <option value="4" selected>Last 4 weeks</option>
-                                <option value="8">Last 8 weeks</option>
-                            </select>
-                        </div>
-                        <div class="field">
-                            <label for="cond3MinCranes">Condition 3: minimum cranes</label>
-                            <select id="cond3MinCranes" onchange="runHighFreqAnalysis()">
-                                <option value="2">2+ cranes</option>
-                                <option value="3" selected>3+ cranes</option>
-                                <option value="4">4+ cranes</option>
-                                <option value="5">5+ cranes</option>
-                            </select>
-                        </div>
-                        <div class="field">
-                            <label for="cond3MinCount">Condition 3: minimum total failures</label>
-                            <select id="cond3MinCount" onchange="runHighFreqAnalysis()">
-                                <option value="3">3+ failures</option>
-                                <option value="4" selected>4+ failures</option>
-                                <option value="5">5+ failures</option>
-                                <option value="6">6+ failures</option>
-                            </select>
-                        </div>
-                    </div>
-
+<!-- ... existing code ... -->
                     <div class="kpis">
                         <button id="kpiCardAll" class="kpi active" aria-pressed="true" onclick="setConditionFilter('ALL')">
                             <span class="kpi-label">All alerts</span>
-                            <span class="kpi-value"><span id="kpiAllCount">0</span><small>unique alerts</small></span>
-                            <span class="kpi-desc">Ref <span id="kpiRefDate">-</span><span id="kpiOverlapInfo"></span></span>
+                            <span class="kpi-value"><span id="kpiAllCount">0</span><small>failures</small></span>
+                            <span class="kpi-desc"><span id="kpiAllAlertCount">0</span> alerts · Ref <span id="kpiRefDate">-</span><span id="kpiOverlapInfo"></span></span>
                         </button>
                         <button id="kpiCardCond1" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND1')">
                             <span class="kpi-label"><i class="dot c1"></i>Cond 1 · Frequent</span>
-                            <span class="kpi-value"><span id="kpiCond1Count">0</span><small>alerts</small></span>
-                            <span class="kpi-desc">Same crane, same fault: 3+ in 4 weeks</span>
+                            <span class="kpi-value"><span id="kpiCond1Count">0</span><small>failures</small></span>
+                            <span class="kpi-desc" id="kpiCond1Sub">0 alerts · Same crane, 3+ in 4W</span>
                         </button>
                         <button id="kpiCardCond2" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND2')">
                             <span class="kpi-label"><i class="dot c2"></i>Cond 2 · Recurring</span>
-                            <span class="kpi-value"><span id="kpiCond2Count">0</span><small>alerts</small></span>
-                            <span class="kpi-desc">3+ in 8 weeks and 1+ in last 2 weeks</span>
+                            <span class="kpi-value"><span id="kpiCond2Count">0</span><small>failures</small></span>
+                            <span class="kpi-desc" id="kpiCond2Sub">0 alerts · 3+ in 8W &amp; 1+ in 2W</span>
                         </button>
                         <button id="kpiCardCond3" class="kpi" aria-pressed="false" onclick="setConditionFilter('COND3')">
                             <span class="kpi-label"><i class="dot c3"></i>Cond 3 · Multi-crane</span>
-                            <span class="kpi-value"><span id="kpiCond3Count">0</span><small>failure types</small></span>
-                            <span class="kpi-desc" id="kpiCond3Sub">Same fault across several cranes</span>
+                            <span class="kpi-value"><span id="kpiCond3Count">0</span><small>failures</small></span>
+                            <span class="kpi-desc" id="kpiCond3Sub">0 types · 3+ cranes, 4+ in 4W</span>
                         </button>
                     </div>
-
-                    <div class="card">
-                        <div class="card-head">
-                            <div class="card-title">
-                                <h2>Failure charts</h2>
-                                <span id="chartFilterStatusBadge" class="badge">All conditions</span>
-                                <button id="chartResetAllBtn" class="btn-link hidden" onclick="setConditionFilter('ALL')">Show all</button>
-                            </div>
-                            <div class="seg">
-                                <button id="viewBtnMap" class="active" onclick="switchChartView('map')">Top repeat failures</button>
-                                <button id="viewBtnTrend" onclick="switchChartView('trend')">Weekly trend</button>
-                                <button id="viewBtnFleet" onclick="switchChartView('fleet')">Crane spread</button>
-                            </div>
-                        </div>
-                        <div class="card-body">
-                            <div class="chart-help">
-                                <span id="chartHelp" class="muted"></span>
-                                <div id="chartLegend" class="legend"></div>
-                            </div>
-                            <div id="alertChart"></div>
-                        </div>
-                    </div>
-
+<!-- ... existing code ... -->
                     <div class="card">
                         <div class="card-head">
                             <div class="card-title">
                                 <h2>Alert list</h2>
                                 <span id="tableFilterBadge" class="badge">All conditions</span>
                             </div>
-                            <button class="btn btn-sm" onclick="exportAlertsAsCSV()">Export CSV</button>
+                            <div class="source">
+                                <button id="viewFilteredRecordsBtn" class="btn btn-sm" onclick="openActiveFilterRecords()">View all 0 records</button>
+                                <button class="btn btn-sm" onclick="exportAlertsAsCSV()">Export CSV</button>
+                            </div>
                         </div>
                         <div class="table-scroll">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Condition</th>
-                                        <th>Crane / affected cranes</th>
-                                        <th>Failure type</th>
-                                        <th class="num">Last 2W</th>
-                                        <th class="num">Last 4W</th>
-                                        <th class="num">Last 8W</th>
-                                        <th>Latest date</th>
-                                        <th aria-label="Action"></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="alertTableBody">
-                                    <tr><td colspan="8" class="empty-cell">Load data to view detected failures.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- TAB 2: Pivot -->
-            <section id="pivotAnalysisTab" class="hidden stack">
-                <div class="card">
-                    <div class="card-head"><h2>Table setup</h2></div>
-                    <div class="card-body grid-4">
-                        <div class="field"><label for="rowFieldSelect">Rows</label><select id="rowFieldSelect" onchange="resetPivotSortAndGenerate()"><option value="">-- Select --</option></select></div>
-                        <div class="field"><label for="colFieldSelect">Columns (optional)</label><select id="colFieldSelect" onchange="resetPivotSortAndGenerate()"><option value="">-- Select (Optional) --</option></select></div>
-                        <div class="field"><label for="valFieldSelect">Value</label><select id="valFieldSelect" onchange="resetPivotSortAndGenerate()"><option value="">-- Select --</option></select></div>
-                        <div class="field">
-                            <label for="aggTypeSelect">Aggregation</label>
-                            <select id="aggTypeSelect" onchange="resetPivotSortAndGenerate()">
-                                <option value="COUNT">Count</option>
-                                <option value="SUM">Sum</option>
-                                <option value="AVERAGE">Average</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-head">
-                        <div class="card-title"><h2>Filters</h2><span class="muted">All three criteria are combined (AND)</span></div>
-                    </div>
-                    <div class="card-body grid-3">
-                        <div class="filter-col">
-                            <div class="field"><label for="filterFieldSelect1">Filter 1</label><select id="filterFieldSelect1" onchange="updateFilterCheckboxes(1)"><option value="">-- Data load required --</option></select></div>
-                            <div class="filter-bar">
-                                <span id="filter1Counter">0/0 selected</span>
-                                <span><button class="btn-link" onclick="toggleAllFilters(1, true)">Select all</button><button class="btn-link quiet" onclick="toggleAllFilters(1, false)">Clear</button></span>
-                            </div>
-                            <input type="text" id="filter1Search" class="input" placeholder="Search items" oninput="filterCheckboxItems(1)">
-                            <div id="filterCheckboxContainer1" class="check-list"><p>Items appear after loading data.</p></div>
-                        </div>
-                        <div class="filter-col">
-                            <div class="field"><label for="filterFieldSelect2">Filter 2</label><select id="filterFieldSelect2" onchange="updateFilterCheckboxes(2)"><option value="">-- Data load required --</option></select></div>
-                            <div class="filter-bar">
-                                <span id="filter2Counter">0/0 selected</span>
-                                <span><button class="btn-link" onclick="toggleAllFilters(2, true)">Select all</button><button class="btn-link quiet" onclick="toggleAllFilters(2, false)">Clear</button></span>
-                            </div>
-                            <input type="text" id="filter2Search" class="input" placeholder="Search items" oninput="filterCheckboxItems(2)">
-                            <div id="filterCheckboxContainer2" class="check-list"><p>Items appear after loading data.</p></div>
-                        </div>
-                        <div class="filter-col">
-                            <div class="field"><label for="filterFieldSelect3">Filter 3 (optional)</label><select id="filterFieldSelect3" onchange="updateFilterCheckboxes(3)"><option value="">-- Select Field (Optional) --</option></select></div>
-                            <div class="filter-bar">
-                                <span id="filter3Counter">0/0 selected</span>
-                                <span><button class="btn-link" onclick="toggleAllFilters(3, true)">Select all</button><button class="btn-link quiet" onclick="toggleAllFilters(3, false)">Clear</button></span>
-                            </div>
-                            <input type="text" id="filter3Search" class="input" placeholder="Search items" oninput="filterCheckboxItems(3)">
-                            <div id="filterCheckboxContainer3" class="check-list"><p>Select a 3rd field to enable filtering.</p></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-head">
-                        <div class="card-title">
-                            <h2>Results</h2>
-                            <span id="pivotSummaryBadge" class="badge hidden"></span>
-                            <span class="muted">Click a value for details, a header to sort</span>
-                        </div>
-                        <button class="btn btn-sm" onclick="downloadPivotAsCSV()">Download CSV</button>
-                    </div>
-                    <div class="table-scroll" style="max-height: 560px">
-                        <table id="pivotTable">
-                            <thead id="pivotHead"><tr><th>The pivot table is generated after loading data.</th></tr></thead>
-                            <tbody id="pivotBody"></tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-        </main>
-    </div>
-
-    <!-- Detail drawer -->
-    <div id="detailsSection" class="hidden" onclick="if (event.target === this) closeDetails()">
-        <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
-            <div class="card-head">
-                <h2 id="detailsTitle">Detail data</h2>
-                <div class="source">
-                    <button class="btn btn-sm" onclick="downloadDetailsAsCSV()">Download CSV</button>
-                    <button class="btn btn-sm" id="detailsCloseBtn" onclick="closeDetails()">Close</button>
-                </div>
-            </div>
-            <div class="columns">
-                <div class="filter-bar">
-                    <span class="strong">Columns to display</span>
-                    <span><button class="btn-link" onclick="toggleAllDetailFields(true)">Select all</button><button class="btn-link quiet" onclick="toggleAllDetailFields(false)">Clear</button></span>
-                </div>
-                <div id="detailFieldCheckboxContainer"></div>
-            </div>
-            <div class="table-scroll">
-                <table>
-                    <thead id="detailsHead"></thead>
-                    <tbody id="detailsBody"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Change password -->
-    <div id="changePasswordModal" class="overlay hidden" style="z-index: 80">
-        <div class="modal" role="dialog" aria-modal="true">
-            <h2>Change password</h2>
-            <form onsubmit="handleSaveNewPassword(event)" class="stack">
-                <div class="field"><label for="currentPwInput">Current password</label><input type="password" id="currentPwInput" class="input" required></div>
-                <div class="field"><label for="newPwInput">New password</label><input type="password" id="newPwInput" class="input" required></div>
-                <div class="field"><label for="confirmNewPwInput">Confirm new password</label><input type="password" id="confirmNewPwInput" class="input" required></div>
-                <div id="changePwMsg" class="hidden"></div>
-                <div class="modal-actions" style="align-items: center">
-                    <button type="button" class="btn-link quiet" style="margin-right: auto" onclick="resetPasswordToDefault()">Reset to default</button>
-                    <button type="button" class="btn" onclick="closeChangePasswordModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <script>
-        // ==========================================
-        // Global Constants & Application State
-        // ==========================================
-        const DEFAULT_PASSWORD = "admin121";
-        const STORAGE_KEY_CUSTOM_PW = "crane_app_custom_password";
-        const STORAGE_KEY_AUTH_SESSION = "crane_app_auth_session";
-        const STORAGE_KEY_AUTH_REMEMBER = "crane_app_auth_remember";
-
-        const GITHUB_OWNER = "42korean";
-        const GITHUB_REPO = "seafailures";
-
-        const LOCAL_FALLBACK_FILES = {
-            "BNCT": "data/BNCT_20261116_152227.csv",
-            "LCIT": "data/LCIT_20261116_152227.csv",
-            "SBCP": "data/SBCP_20261116_152227.csv"
-        };
-
-        // Allowed columns for Crane/Equipment and Failure Type selectors (Rev016 02)
-        const ALLOWED_ALERT_FIELDS = ['eq.group', 'eq.id', 'cat(lv2)', 'sub-cat(lv3)'];
-
-        let currentDataRows = [];
-        let currentFields = [];
-        let selectedDetailFields = [];
-        let filteredRowsCache = [];
-        let matrixDataRows = {};
-
-        let pivotKeys = { rows: [], cols: [] };
-        let pivotSortCol = '';
-        let pivotSortAsc = false;
-
-        let currentDetailRows = [];
-        let currentSortField = '';
-        let currentSortAsc = true;
-
-        // Main Page State
-        let activeTab = 'main';
-        let active3DView = 'map';        // 'map' | 'trend' | 'fleet'
-        let activeConditionFilter = 'ALL'; // 'ALL' | 'COND1' | 'COND2' | 'COND3'
-
+<!-- ... existing code ... -->
         let analysisResult = {
             refLabel: '-',
             mode: 'date',
@@ -607,6 +56,14 @@
             cond2List: [],
             cond3List: [],
             allAlerts: [],
+            allFailureCount: 0,
+            cond1FailureCount: 0,
+            cond2FailureCount: 0,
+            cond3FailureCount: 0,
+            allUniqueRows: [],
+            cond1UniqueRows: [],
+            cond2UniqueRows: [],
+            cond3UniqueRows: [],
             overlapCount: 0,
             recentWeeksLabels: [],
             cond3Weeks: 4,
@@ -615,667 +72,20 @@
         };
 
         // ==========================================
-        // 0. Custom Toast & Confirmation Helpers
-        // ==========================================
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            toast.innerText = message;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                toast.style.transition = 'opacity 0.3s ease';
-                setTimeout(() => toast.remove(), 300);
-            }, 3200);
-        }
-
-        function showConfirmModal(message, onConfirm, title = 'Confirmation') {
-            const modal = document.getElementById('customConfirmModal');
-            document.getElementById('confirmModalTitle').innerText = title;
-            document.getElementById('confirmModalMessage').innerText = message;
-            modal.classList.remove('hidden');
-
-            const okBtn = document.getElementById('confirmOkBtn');
-            const cancelBtn = document.getElementById('confirmCancelBtn');
-
-            const cleanup = () => {
-                modal.classList.add('hidden');
-                okBtn.onclick = null;
-                cancelBtn.onclick = null;
-            };
-
-            okBtn.onclick = () => { cleanup(); if (onConfirm) onConfirm(); };
-            cancelBtn.onclick = () => { cleanup(); };
-        }
-
-        // ==========================================
-        // 1. Authentication & Login Logic
-        // ==========================================
-        function getEffectivePassword() {
-            return localStorage.getItem(STORAGE_KEY_CUSTOM_PW) || DEFAULT_PASSWORD;
-        }
-
-        function isUserAuthenticated() {
-            return sessionStorage.getItem(STORAGE_KEY_AUTH_SESSION) === "true" ||
-                   localStorage.getItem(STORAGE_KEY_AUTH_REMEMBER) === "true";
-        }
-
-        function checkAuthStatusOnLoad() {
-            if (isUserAuthenticated()) showDashboard();
-            else showLoginView();
-        }
-
-        function showDashboard() {
-            document.getElementById('loginView').classList.add('hidden');
-            document.getElementById('dashboardView').classList.remove('hidden');
-            switchTab(activeTab);
-        }
-
-        function showLoginView() {
-            document.getElementById('dashboardView').classList.add('hidden');
-            document.getElementById('loginView').classList.remove('hidden');
-            const pwInput = document.getElementById('loginPassword');
-            if (pwInput) { pwInput.value = ''; setTimeout(() => pwInput.focus(), 100); }
-            hideLoginError();
-        }
-
-        function handleLogin(event) {
-            event.preventDefault();
-            const inputPw = document.getElementById('loginPassword').value.trim();
-            const rememberMe = document.getElementById('rememberMeCheckbox').checked;
-            if (inputPw === getEffectivePassword()) {
-                sessionStorage.setItem(STORAGE_KEY_AUTH_SESSION, "true");
-                if (rememberMe) localStorage.setItem(STORAGE_KEY_AUTH_REMEMBER, "true");
-                else localStorage.removeItem(STORAGE_KEY_AUTH_REMEMBER);
-                hideLoginError();
-                showDashboard();
-            } else {
-                showLoginError("Incorrect password. Please try again.");
-                const card = document.querySelector('#loginView > div');
-                card.classList.remove('shake');
-                void card.offsetWidth;
-                card.classList.add('shake');
-                document.getElementById('loginPassword').select();
-            }
-        }
-
-        function showLoginError(msg) {
-            document.getElementById('loginErrorText').innerText = msg;
-            document.getElementById('loginErrorMsg').classList.remove('hidden');
-        }
-
-        function hideLoginError() {
-            const errBox = document.getElementById('loginErrorMsg');
-            if (errBox) errBox.classList.add('hidden');
-        }
-
-        function handleLogout() {
-            showConfirmModal('Are you sure you want to logout?', () => {
-                sessionStorage.removeItem(STORAGE_KEY_AUTH_SESSION);
-                localStorage.removeItem(STORAGE_KEY_AUTH_REMEMBER);
-                showLoginView();
-                showToast('Logged out successfully.', 'info');
-            }, 'Logout');
-        }
-
-        function togglePasswordVisibility(inputId, iconId) {
-            const input = document.getElementById(inputId);
-            const icon = document.getElementById(iconId);
-            if (!input) return;
-            if (input.type === 'password') { input.type = 'text'; icon.innerText = 'Hide'; }
-            else { input.type = 'password'; icon.innerText = 'Show'; }
-        }
-
-        document.addEventListener('keydown', function(e) {
-            const capsWarning = document.getElementById('capsLockWarning');
-            if (capsWarning && e.getModifierState) {
-                capsWarning.classList.toggle('hidden', !e.getModifierState('CapsLock'));
-            }
-        });
-
-        function openChangePasswordModal() {
-            document.getElementById('currentPwInput').value = '';
-            document.getElementById('newPwInput').value = '';
-            document.getElementById('confirmNewPwInput').value = '';
-            document.getElementById('changePwMsg').className = 'hidden';
-            document.getElementById('changePasswordModal').classList.remove('hidden');
-            setTimeout(() => document.getElementById('currentPwInput').focus(), 100);
-        }
-
-        function closeChangePasswordModal() {
-            document.getElementById('changePasswordModal').classList.add('hidden');
-        }
-
-        function handleSaveNewPassword(e) {
-            e.preventDefault();
-            const currentPw = document.getElementById('currentPwInput').value.trim();
-            const newPw = document.getElementById('newPwInput').value.trim();
-            const confirmNewPw = document.getElementById('confirmNewPwInput').value.trim();
-            const msg = document.getElementById('changePwMsg');
-            const fail = (text) => { msg.innerText = text; msg.className = ''; };
-
-            if (currentPw !== getEffectivePassword()) return fail('Incorrect current password.');
-            if (!newPw) return fail('Please enter a new password.');
-            if (newPw !== confirmNewPw) return fail('New password and confirmation do not match.');
-
-            localStorage.setItem(STORAGE_KEY_CUSTOM_PW, newPw);
-            closeChangePasswordModal();
-            showToast('Password has been successfully changed!', 'success');
-        }
-
-        function resetPasswordToDefault() {
-            showConfirmModal('Are you sure you want to reset the password to the default setting?', () => {
-                localStorage.removeItem(STORAGE_KEY_CUSTOM_PW);
-                closeChangePasswordModal();
-                showToast('Password reset to default.', 'info');
-            }, 'Reset Password');
-        }
-
-        function resetPasswordFromLogin() {
-            showConfirmModal('Are you sure you want to reset the password to the default setting?', () => {
-                localStorage.removeItem(STORAGE_KEY_CUSTOM_PW);
-                showToast('Password reset to default. Please log in.', 'info');
-                const pwInput = document.getElementById('loginPassword');
-                if (pwInput) { pwInput.value = ''; pwInput.focus(); }
-                hideLoginError();
-            }, 'Reset Password');
-        }
-
-        // ==========================================
-        // 2. Tab Navigation
-        // ==========================================
-        function switchTab(tabName) {
-            activeTab = tabName;
-            const isMain = tabName === 'main';
-            document.getElementById('mainPageTab').classList.toggle('hidden', !isMain);
-            document.getElementById('pivotAnalysisTab').classList.toggle('hidden', isMain);
-            document.getElementById('tabBtnMain').classList.toggle('active', isMain);
-            document.getElementById('tabBtnPivot').classList.toggle('active', !isMain);
-            document.getElementById('pageTitle').innerText = isMain ? 'High-Frequency Failure Alerts' : 'Pivot Analysis';
-        }
-
-        // ==========================================
-        // 3. Data Loading (GitHub, Backup, Local CSV, Sample Data)
-        // ==========================================
-        function setSyncStatus(status, isError = false, isSuccess = false) {
-            const badge = document.getElementById('syncStatus');
-            badge.textContent = status;
-            badge.className = isError ? 'err' : (isSuccess ? 'ok' : 'busy');
-        }
-
-        async function loadCSVByBU() {
-            const bu = document.getElementById('buSelect').value;
-            if (!bu) {
-                document.getElementById('activeFileInfo').innerText = 'No data loaded';
-                return;
-            }
-
-            setSyncStatus(`Searching latest ${bu}...`);
-            document.getElementById('activeFileInfo').innerText = `Downloading ${bu} data...`;
-
-            try {
-                let csvText = null;
-                let loadedFileName = '';
-
-                try {
-                    const apiURL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/`;
-                    const response = await fetch(apiURL);
-                    if (response.ok) {
-                        const files = await response.json();
-                        const targetFiles = files.filter(f => f.name.startsWith(bu) && f.name.toLowerCase().endsWith('.csv'));
-                        if (targetFiles.length > 0) {
-                            targetFiles.sort((a, b) => b.name.localeCompare(a.name));
-                            const latestFile = targetFiles[0];
-                            loadedFileName = latestFile.name;
-                            setSyncStatus(`Downloading [${latestFile.name}]...`);
-                            const rawResponse = await fetch(latestFile.download_url);
-                            if (rawResponse.ok) csvText = await rawResponse.text();
-                        }
-                    }
-                } catch (apiErr) {
-                    console.warn("GitHub API fetch failed, attempting fallback:", apiErr);
-                }
-
-                if (!csvText && window.BACKUP_CSV_DATA && window.BACKUP_CSV_DATA[bu]) {
-                    csvText = window.BACKUP_CSV_DATA[bu].content;
-                    loadedFileName = window.BACKUP_CSV_DATA[bu].filename + ' (Built-in Backup)';
-                }
-
-                if (!csvText && LOCAL_FALLBACK_FILES[bu]) {
-                    setSyncStatus(`Loading local backup [${bu}]...`);
-                    try {
-                        const localResp = await fetch(LOCAL_FALLBACK_FILES[bu]);
-                        if (localResp.ok) {
-                            csvText = await localResp.text();
-                            loadedFileName = LOCAL_FALLBACK_FILES[bu].split('/').pop() + ' (Local Backup)';
-                        }
-                    } catch (e) { console.warn("Local fetch failed:", e); }
-                }
-
-                if (!csvText) throw new Error(`Unable to retrieve CSV data for ${bu}.`);
-
-                onDataLoaded(csvText, loadedFileName);
-            } catch (error) {
-                console.error(error);
-                setSyncStatus(`Error: ${error.message}`, true);
-                document.getElementById('activeFileInfo').innerText = `Error: ${error.message}`;
-                showToast(`Failed to load ${bu}: ${error.message}`, 'error');
-            }
-        }
-
-        function handleLocalFileUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            setSyncStatus(`Reading [${file.name}]...`);
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                document.getElementById('buSelect').value = '';
-                onDataLoaded(e.target.result, `${file.name} (Local)`);
-            };
-            reader.onerror = function() {
-                setSyncStatus(`Failed to read file`, true);
-                showToast('Failed to read local CSV file.', 'error');
-            };
-            reader.readAsText(file, 'UTF-8');
-        }
-
-        // Generate ~250 realistic synthetic crane failure records across 10 weeks
-        function loadSampleData() {
-            const headers = ['Date', 'Week', 'EQ.Group', 'Eq.ID', 'Cat(Lv2)', 'Sub-cat(Lv3)', 'Downtime(Min)', 'Description'];
-            const rows = [headers.join(',')];
-
-            const baseDate = new Date('2026-12-15T09:00:00');
-            const formatDate = (d) => d.toISOString().slice(0, 10);
-            const getWeekStr = (d) => {
-                const start = new Date(d.getFullYear(), 0, 1);
-                const diff = Math.floor((d - start) / 86400000);
-                const wk = Math.ceil((diff + start.getDay() + 1) / 7);
-                return `${d.getFullYear()}-W${String(wk).padStart(2, '0')}`;
-            };
-
-            const addRow = (daysAgo, group, crane, cat, subcat, dt, desc) => {
-                const d = new Date(baseDate.getTime() - daysAgo * 86400000);
-                rows.push([
-                    formatDate(d), getWeekStr(d), group, crane, cat, subcat, dt, `"${desc}"`
-                ].join(','));
-            };
-
-            // 1. Condition 1 & 2 Matches (Same crane >= 3 in 4W & >= 1 in 2W)
-            [1, 6, 13, 21, 26].forEach((d, i) => addRow(d, 'QC', 'QC02', 'Spreader', 'Twistlock Sensor Fault', 40 + i * 5, 'Proximity sensor signal intermittent'));
-            [2, 9, 17, 24].forEach((d, i) => addRow(d, 'RTG', 'RTG03', 'Trolley', 'Trolley Encoder Fault', 55 + i * 5, 'Encoder coupling slippage detected'));
-            [3, 11, 19].forEach((d, i) => addRow(d, 'QC', 'QC05', 'Hoist', 'Hoist Brake Wear', 75 + i * 10, 'Brake lining clearance out of spec'));
-
-            // 2. Condition 1 Only (Same crane >= 3 in 4W, none in last 2W)
-            [16, 20, 25].forEach((d, i) => addRow(d, 'RTG', 'RTG07', 'Power', 'Generator Voltage Drop', 60 + i * 8, 'AVR voltage fluctuation alarm'));
-
-            // 3. Condition 2 Only (Same crane >= 3 in 8W & >= 1 in 2W, but < 3 in 4W)
-            [4, 34, 49].forEach((d, i) => addRow(d, 'QC', 'QC01', 'Boom', 'Boom Limit Switch', 35 + i * 5, 'Limit switch arm misalignment'));
-            [7, 32, 44, 52].forEach((d, i) => addRow(d, 'RTG', 'RTG05', 'Gantry', 'Gantry Skew Alarm', 50 + i * 5, 'Laser skew sensor recalibration required'));
-            [10, 38, 50].forEach((d, i) => addRow(d, 'QC', 'QC06', 'Spreader', 'Flipper Arm Jam', 45 + i * 5, 'Hydraulic actuator seal wear'));
-
-            // 4. Condition 3: Multi-Crane Widespread Outbreaks (Last 4W across 3+ cranes)
-            // Outbreak A: PLC Comm Timeout across 6 cranes
-            [['RTG','RTG01',1], ['RTG','RTG02',3], ['RTG','RTG04',6], ['RTG','RTG06',10], ['RTG','RTG08',14], ['QC','QC04',19], ['RTG','RTG01',22]].forEach(([g, c, d]) => {
-                addRow(d, g, c, 'Control', 'PLC Comm Timeout', 25, 'Wireless AP handoff packet loss');
-            });
-            // Outbreak B: Hydraulic Hose Leak across 5 cranes
-            [['QC','QC01',2], ['QC','QC03',7], ['QC','QC04',12], ['QC','QC07',18], ['QC','QC08',23]].forEach(([g, c, d]) => {
-                addRow(d, g, c, 'Hydraulic', 'Hydraulic Hose Leak', 85, 'High-pressure hose fitting seepage');
-            });
-            // Outbreak C: Inverter Overheat across 4 cranes
-            [['RTG','RTG02',4], ['RTG','RTG04',9], ['RTG','RTG06',16], ['RTG','RTG08',25]].forEach(([g, c, d]) => {
-                addRow(d, g, c, 'Drive', 'Inverter Overheat', 50, 'Cooling fan filter clogged');
-            });
-
-            // 5. Background normal operational failures (~205 rows across 10 weeks)
-            const fleet = [
-                ['QC','QC01'], ['QC','QC02'], ['QC','QC03'], ['QC','QC04'], ['QC','QC05'], ['QC','QC06'], ['QC','QC07'], ['QC','QC08'],
-                ['RTG','RTG01'], ['RTG','RTG02'], ['RTG','RTG03'], ['RTG','RTG04'], ['RTG','RTG05'], ['RTG','RTG06'], ['RTG','RTG07'], ['RTG','RTG08']
-            ];
-            const normalTypes = [
-                ['Lighting', 'Floodlight Failure'], ['HVAC', 'Cabin AC Fault'], ['Power', 'Cable Reel Tension'],
-                ['Gantry', 'Rail Clamp Fault'], ['Trolley', 'Festoon Roller Wear'], ['Spreader', 'Twinlift Sensor'],
-                ['Hoist', 'Wire Rope Guide'], ['Control', 'Joystick Switch Wear'], ['Hydraulic', 'Oil Temp Sensor'],
-                ['Drive', 'Motor Bearing Noise']
-            ];
-
-            for (let i = 0; i < 205; i++) {
-                const [grp, crn] = fleet[(i * 5 + 3) % fleet.length];
-                const [cat, sub] = normalTypes[(i * 7 + 1) % normalTypes.length];
-                const daysAgo = 15 + ((i * 13) % 55); // Spread mostly across weeks 3..10 to avoid accidental Cond1/Cond3 spikes
-                addRow(daysAgo, grp, crn, cat, sub, 20 + (i % 6) * 10, 'Routine maintenance replacement');
-            }
-
-            document.getElementById('buSelect').value = '';
-            onDataLoaded(rows.join('\n'), 'Sample_Crane_Failures_10W.csv (Synthetic)');
-            showToast(`Sample data loaded (${rows.length - 1} rows). Click a summary card to filter.`, 'success');
-        }
-
-        function onDataLoaded(csvText, loadedFileName) {
-            parseCSVToData(csvText);
-            setSyncStatus('Loaded', false, true);
-            document.getElementById('activeFileInfo').innerText = `${loadedFileName} · ${currentDataRows.length.toLocaleString()} rows`;
-            document.getElementById('detailsSection').classList.add('hidden');
-
-            activeConditionFilter = 'ALL';
-            initializePivotConfig();
-            initializeMainPageFields();
-            runHighFreqAnalysis();
-        }
-
-        // ==========================================
-        // 4. CSV Parsing (Handles Quoted Commas & BOM)
-        // ==========================================
-        function parseCSVToData(csvText) {
-            const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim().length > 0);
-            if (lines.length < 2) return;
-
-            const headers = parseCSVLine(lines[0]).map(h => h.trim());
-            currentFields = headers;
-            currentDataRows = [];
-
-            for (let i = 1; i < lines.length; i++) {
-                const cols = parseCSVLine(lines[i]);
-                const rowObj = {};
-                headers.forEach((header, idx) => {
-                    let val = cols[idx] !== undefined ? cols[idx].trim() : '';
-                    if (val !== '' && !isNaN(val) && !isNaN(parseFloat(val))) {
-                        rowObj[header] = parseFloat(val);
-                    } else {
-                        rowObj[header] = val;
-                    }
-                });
-                currentDataRows.push(rowObj);
-            }
-            selectedDetailFields = [...currentFields];
-        }
-
-        function parseCSVLine(line) {
-            const result = [];
-            let cur = '';
-            let inQuotes = false;
-            for (let i = 0; i < line.length; i++) {
-                const c = line[i];
-                if (c === '"') {
-                    if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
-                    else inQuotes = !inQuotes;
-                } else if (c === ',' && !inQuotes) {
-                    result.push(cur);
-                    cur = '';
-                } else {
-                    cur += c;
-                }
-            }
-            result.push(cur);
-            return result;
-        }
-
-        // ==========================================
-        // 5. MAIN PAGE: Auto-Detection & High-Frequency Engine
-        // ==========================================
-        function resolveFieldName(targetName) {
-            if (!targetName) return targetName;
-            const lower = String(targetName).toLowerCase();
-            return currentFields.find(f => f.toLowerCase() === lower) || targetName;
-        }
-
-        function initializeMainPageFields() {
-            const dateInput = document.getElementById('mainDateField');
-            const craneSel = document.getElementById('mainCraneField');
-            const failSel = document.getElementById('mainFailureField');
-
-            // Keep Date column locked to "Eq.ID"
-            if (dateInput) dateInput.value = 'Eq.ID';
-
-            // Populate Crane / equipment column and Failure type column with ONLY the 4 exact options
-            [craneSel, failSel].forEach(sel => {
-                sel.innerHTML = '';
-                ALLOWED_ALERT_FIELDS.forEach(opt => sel.appendChild(new Option(opt, opt)));
-            });
-
-            // Default Crane column to eq.id and Failure type column to sub-cat(lv3)
-            craneSel.value = 'eq.id';
-            failSel.value = 'sub-cat(lv3)';
-        }
-
-        function parseDateOrWeekValue(rawVal) {
-            if (rawVal === undefined || rawVal === null || rawVal === '') return null;
-            const str = String(rawVal).trim();
-
-            const ymd = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-            if (ymd) {
-                const yr = parseInt(ymd[1], 10);
-                const mo = parseInt(ymd[2], 10);
-                const dy = parseInt(ymd[3], 10);
-                const ms = Date.UTC(yr, mo - 1, dy);
-                if (!isNaN(ms)) {
-                    const label = `${yr}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
-                    return { type: 'date', ms, label };
-                }
-            }
-
-            const isoWk = str.match(/^(\d{2,4})[-_ ]?[Ww](\d{1,2})$/);
-            if (isoWk) {
-                let yr = parseInt(isoWk[1], 10);
-                if (yr < 100) yr += 2000;
-                const wk = parseInt(isoWk[2], 10);
-                return { type: 'week', index: yr * 52 + wk, label: `${yr}-W${String(wk).padStart(2, '0')}` };
-            }
-
-            const pureWk = str.match(/^[Ww]?(\d{1,2})(?:주차|주)?$/);
-            if (pureWk) {
-                const wk = parseInt(pureWk[1], 10);
-                if (wk >= 1 && wk <= 53) return { type: 'week', index: wk, label: `W${String(wk).padStart(2, '0')}` };
-            }
-
-            const parsed = Date.parse(str);
-            if (!isNaN(parsed)) {
-                const d = new Date(parsed);
-                const ms = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-                return { type: 'date', ms, label: new Date(ms).toISOString().slice(0, 10) };
-            }
-            return null;
-        }
-
-        function runHighFreqAnalysis() {
-            if (currentDataRows.length === 0) {
-                document.getElementById('mainEmptyState').classList.remove('hidden');
-                document.getElementById('mainDashboardContent').classList.add('hidden');
-                return;
-            }
-
-            document.getElementById('mainEmptyState').classList.add('hidden');
-            document.getElementById('mainDashboardContent').classList.remove('hidden');
-
-            // Resolve fixed "Eq.ID" date column first; fall back to Date/Week only if 0 parseable rows
-            const craneField = resolveFieldName(document.getElementById('mainCraneField').value);
-            const failField = resolveFieldName(document.getElementById('mainFailureField').value);
-            const cond3Weeks = parseInt(document.getElementById('cond3PeriodSelect').value, 10) || 4;
-            const cond3MinCranes = parseInt(document.getElementById('cond3MinCranes').value, 10) || 3;
-            const cond3MinCount = parseInt(document.getElementById('cond3MinCount').value, 10) || 4;
-
-            const collectParsedRows = (fieldName) => {
-                let dCount = 0, wCount = 0;
-                const list = [];
-                currentDataRows.forEach(row => {
-                    const parsed = parseDateOrWeekValue(row[fieldName]);
-                    if (!parsed) return;
-                    if (parsed.type === 'date') dCount++;
-                    else wCount++;
-                    list.push({
-                        raw: row,
-                        time: parsed,
-                        crane: String(row[craneField] || '(Unknown)').trim(),
-                        failure: String(row[failField] || '(Unknown)').trim()
-                    });
-                });
-                return { list, dCount, wCount };
-            };
-
-            let activeDateField = resolveFieldName('Eq.ID');
-            let parsedBundle = collectParsedRows(activeDateField);
-
-            if (parsedBundle.list.length === 0) {
-                const fallbackField = currentFields.find(f => /^(date|start.?date|failure.?date|발생일|일자)$/i.test(f))
-                    || currentFields.find(f => /date|발생일/i.test(f))
-                    || currentFields.find(f => /week|주차|주치|ww/i.test(f));
-                if (fallbackField) {
-                    activeDateField = fallbackField;
-                    parsedBundle = collectParsedRows(fallbackField);
-                }
-            }
-
-            const { list: parsedRows, dCount: dateCount, wCount: weekCount } = parsedBundle;
-
-            if (parsedRows.length === 0) {
-                document.getElementById('detectedPeriodInfo').innerText = 'No valid date/week values found in selected column.';
-                return;
-            }
-
-            const useDateMode = dateCount >= weekCount;
-            const validRows = parsedRows.filter(r => r.time.type === (useDateMode ? 'date' : 'week'));
-
-            let maxVal = -Infinity;
-            let maxLabel = '';
-            validRows.forEach(r => {
-                const v = useDateMode ? r.time.ms : r.time.index;
-                if (v > maxVal) { maxVal = v; maxLabel = r.time.label; }
-            });
-
-            validRows.forEach(r => {
-                if (useDateMode) {
-                    const diffDays = Math.round((maxVal - r.time.ms) / 86400000);
-                    r.weekBucket = Math.floor(diffDays / 7);
-                    r.in2W = diffDays >= 0 && diffDays < 14;
-                    r.in4W = diffDays >= 0 && diffDays < 28;
-                    r.in8W = diffDays >= 0 && diffDays < 56;
-                } else {
-                    const diffWks = maxVal - r.time.index;
-                    r.weekBucket = diffWks;
-                    r.in2W = diffWks >= 0 && diffWks < 2;
-                    r.in4W = diffWks >= 0 && diffWks < 4;
-                    r.in8W = diffWks >= 0 && diffWks < 8;
-                }
-            });
-
-            const pairMap = {};
-            const fleetMap = {};
-
-            validRows.forEach(r => {
-                if (!r.in8W) return;
-                const curVal = useDateMode ? r.time.ms : r.time.index;
-
-                // Per (Crane + Failure) for Condition 1 & 2
-                const pairKey = `${r.crane}|||${r.failure}`;
-                if (!pairMap[pairKey]) {
-                    pairMap[pairKey] = {
-                        crane: r.crane,
-                        failure: r.failure,
-                        rows2W: [], rows4W: [], rows8W: [],
-                        latestLabel: r.time.label,
-                        latestVal: curVal,
-                        weekCounts: [0, 0, 0, 0, 0, 0, 0, 0]
-                    };
-                }
-                const pm = pairMap[pairKey];
-                pm.rows8W.push(r.raw);
-                if (r.in4W) pm.rows4W.push(r.raw);
-                if (r.in2W) pm.rows2W.push(r.raw);
-                if (curVal > pm.latestVal) { pm.latestVal = curVal; pm.latestLabel = r.time.label; }
-                if (r.weekBucket >= 0 && r.weekBucket < 8) pm.weekCounts[7 - r.weekBucket]++;
-
-                // Per (Failure) for Condition 3
-                if (!fleetMap[r.failure]) {
-                    fleetMap[r.failure] = {
-                        failure: r.failure,
-                        cranes2W: new Set(), cranes4W: new Set(), cranes8W: new Set(),
-                        rows2W: [], rows4W: [], rows8W: [],
-                        latestLabel: r.time.label,
-                        latestVal: curVal,
-                        weekCounts: [0, 0, 0, 0, 0, 0, 0, 0]
-                    };
-                }
-                const fm = fleetMap[r.failure];
-                fm.rows8W.push(r.raw);
-                fm.cranes8W.add(r.crane);
-                if (r.in4W) { fm.rows4W.push(r.raw); fm.cranes4W.add(r.crane); }
-                if (r.in2W) { fm.rows2W.push(r.raw); fm.cranes2W.add(r.crane); }
-                if (curVal > fm.latestVal) { fm.latestVal = curVal; fm.latestLabel = r.time.label; }
-                if (r.weekBucket >= 0 && r.weekBucket < 8) fm.weekCounts[7 - r.weekBucket]++;
-            });
-
-            const cond1List = [];
-            const cond2List = [];
-            const pairAlerts = [];
-
-            Object.values(pairMap).forEach(item => {
-                const c2 = item.rows2W.length;
-                const c4 = item.rows4W.length;
-                const c8 = item.rows8W.length;
-                const isCond1 = c4 >= 3;
-                const isCond2 = c8 >= 3 && c2 >= 1;
-
-                if (isCond1 || isCond2) {
-                    const alertObj = {
-                        crane: item.crane,
-                        affectedCranesCount: 1,
-                        cranesList: [item.crane],
-                        failure: item.failure,
-                        c2, c4, c8,
-                        displayCount: isCond1 ? c4 : c8,
-                        isCond1, isCond2, isCond3: false,
-                        latestLabel: item.latestLabel,
-                        rows2W: item.rows2W,
-                        rows4W: item.rows4W,
-                        rows8W: item.rows8W,
-                        rows: isCond2 ? item.rows8W : item.rows4W,
-                        weekCounts: item.weekCounts
-                    };
-                    if (isCond1) cond1List.push(alertObj);
-                    if (isCond2) cond2List.push(alertObj);
-                    pairAlerts.push(alertObj);
-                }
-            });
-
-            const cond3List = [];
-            Object.values(fleetMap).forEach(fm => {
-                const targetCranes = cond3Weeks === 2 ? fm.cranes2W : (cond3Weeks === 4 ? fm.cranes4W : fm.cranes8W);
-                const targetRows = cond3Weeks === 2 ? fm.rows2W : (cond3Weeks === 4 ? fm.rows4W : fm.rows8W);
-
-                if (targetCranes.size >= cond3MinCranes && targetRows.length >= cond3MinCount) {
-                    const cranesArr = [...targetCranes].sort();
-                    cond3List.push({
-                        crane: `Fleet (${cranesArr.length} cranes: ${cranesArr.slice(0, 3).join(', ')}${cranesArr.length > 3 ? '...' : ''})`,
-                        shortCrane: `Fleet (${cranesArr.length})`,
-                        cranesList: cranesArr,
-                        cranes2W: [...fm.cranes2W].sort(),
-                        cranes4W: [...fm.cranes4W].sort(),
-                        cranes8W: [...fm.cranes8W].sort(),
-                        affectedCranesCount: cranesArr.length,
-                        failure: fm.failure,
-                        c2: fm.rows2W.length,
-                        c4: fm.rows4W.length,
-                        c8: fm.rows8W.length,
-                        displayCount: targetRows.length,
-                        isCond1: false, isCond2: false, isCond3: true,
-                        latestLabel: fm.latestLabel,
-                        rows2W: fm.rows2W,
-                        rows4W: fm.rows4W,
-                        rows8W: fm.rows8W,
-                        rows: targetRows,
-                        weekCounts: fm.weekCounts
-                    });
-                }
-            });
-
-            pairAlerts.sort((a, b) => (b.isCond1 + b.isCond2) - (a.isCond1 + a.isCond2) || b.c4 - a.c4 || b.c8 - a.c8);
-            cond1List.sort((a, b) => b.c4 - a.c4 || b.c8 - a.c8);
-            cond2List.sort((a, b) => b.c8 - a.c8 || b.c2 - a.c2);
-            cond3List.sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || b.displayCount - a.displayCount);
-
+<!-- ... existing code ... -->
             const overlapCount = pairAlerts.filter(a => a.isCond1 && a.isCond2).length;
+
+            // Track deduplicated raw failure records per condition's active alert window
+            const cond1UniqueSet = new Set();
+            cond1List.forEach(item => (item.rows4W || []).forEach(r => cond1UniqueSet.add(r)));
+
+            const cond2UniqueSet = new Set();
+            cond2List.forEach(item => (item.rows8W || []).forEach(r => cond2UniqueSet.add(r)));
+
+            const cond3UniqueSet = new Set();
+            cond3List.forEach(item => getRowsForWindow(item, cond3Weeks).forEach(r => cond3UniqueSet.add(r)));
+
+            const allUniqueSet = new Set([...cond1UniqueSet, ...cond2UniqueSet, ...cond3UniqueSet]);
 
             const recentWeeksLabels = [];
             for (let i = 7; i >= 0; i--) recentWeeksLabels.push(i === 0 ? 'Latest (W-0)' : `W-${i}`);
@@ -1287,6 +97,14 @@
                 cond2List,
                 cond3List,
                 allAlerts: [...pairAlerts, ...cond3List],
+                allFailureCount: allUniqueSet.size,
+                cond1FailureCount: cond1UniqueSet.size,
+                cond2FailureCount: cond2UniqueSet.size,
+                cond3FailureCount: cond3UniqueSet.size,
+                allUniqueRows: [...allUniqueSet],
+                cond1UniqueRows: [...cond1UniqueSet],
+                cond2UniqueRows: [...cond2UniqueSet],
+                cond3UniqueRows: [...cond3UniqueSet],
                 overlapCount,
                 recentWeeksLabels,
                 cond3Weeks,
@@ -1299,20 +117,31 @@
         }
 
         function updateMainPageKPIs() {
-            const { refLabel, cond1List, cond2List, cond3List, allAlerts, overlapCount, cond3Weeks, cond3MinCranes, cond3MinCount } = analysisResult;
+            const {
+                refLabel, cond1List, cond2List, cond3List, allAlerts,
+                allFailureCount, cond1FailureCount, cond2FailureCount, cond3FailureCount,
+                cond3Weeks, cond3MinCranes, cond3MinCount
+            } = analysisResult;
+
+            const hasCrossOverlap = (cond1FailureCount + cond2FailureCount + cond3FailureCount) > allFailureCount;
+
             document.getElementById('kpiRefDate').innerText = refLabel;
-            document.getElementById('kpiOverlapInfo').innerText = overlapCount > 0 ? ` · ${overlapCount} Cond 1&2 overlaps merged` : '';
+            document.getElementById('kpiAllAlertCount').innerText = allAlerts.length;
+            document.getElementById('kpiOverlapInfo').innerText = hasCrossOverlap ? ' · deduplicated' : '';
             document.getElementById('detectedPeriodInfo').innerText = `${currentDataRows.length.toLocaleString()} rows analyzed`;
 
-            document.getElementById('kpiAllCount').innerText = allAlerts.length;
-            document.getElementById('kpiCond1Count').innerText = cond1List.length;
-            document.getElementById('kpiCond2Count').innerText = cond2List.length;
-            document.getElementById('kpiCond3Count').innerText = cond3List.length;
-            document.getElementById('kpiCond3Sub').innerText = `${cond3MinCranes}+ cranes, ${cond3MinCount}+ failures in ${cond3Weeks} weeks`;
+            document.getElementById('kpiAllCount').innerText = allFailureCount;
+            document.getElementById('kpiCond1Count').innerText = cond1FailureCount;
+            document.getElementById('kpiCond2Count').innerText = cond2FailureCount;
+            document.getElementById('kpiCond3Count').innerText = cond3FailureCount;
+
+            document.getElementById('kpiCond1Sub').innerText = `${cond1List.length} alerts · Same crane, 3+ in 4W`;
+            document.getElementById('kpiCond2Sub').innerText = `${cond2List.length} alerts · 3+ in 8W & 1+ in 2W`;
+            document.getElementById('kpiCond3Sub').innerText = `${cond3List.length} types · ${cond3MinCranes}+ cranes, ${cond3MinCount}+ in ${cond3Weeks}W`;
 
             const badge = document.getElementById('mainAlertBadgeCount');
-            badge.innerText = allAlerts.length;
-            badge.classList.toggle('hidden', allAlerts.length === 0);
+            badge.innerText = allFailureCount;
+            badge.classList.toggle('hidden', allFailureCount === 0);
         }
 
         // ==========================================
@@ -1334,6 +163,13 @@
             document.getElementById('tableFilterBadge').innerText = label;
             document.getElementById('chartResetAllBtn').classList.toggle('hidden', filterKey === 'ALL');
 
+            const filteredUniqueRows = getFilteredUniqueRows();
+            const viewAllBtn = document.getElementById('viewFilteredRecordsBtn');
+            if (viewAllBtn) {
+                viewAllBtn.innerText = `View all ${filteredUniqueRows.length.toLocaleString()} records`;
+                viewAllBtn.classList.toggle('hidden', filteredUniqueRows.length === 0);
+            }
+
             showAllChartRows = false;
             renderAlertTable();
             renderAlertChart();
@@ -1346,108 +182,47 @@
             return analysisResult.allAlerts;
         }
 
+        function getFilteredUniqueRows() {
+            if (activeConditionFilter === 'COND1') return analysisResult.cond1UniqueRows || [];
+            if (activeConditionFilter === 'COND2') return analysisResult.cond2UniqueRows || [];
+            if (activeConditionFilter === 'COND3') return analysisResult.cond3UniqueRows || [];
+            return analysisResult.allUniqueRows || [];
+        }
+
+        function openActiveFilterRecords() {
+            const rows = getFilteredUniqueRows();
+            if (!rows || rows.length === 0) {
+                showToast('No detail records available.', 'warning');
+                return;
+            }
+            const titles = {
+                ALL: 'All alerts (deduplicated)',
+                COND1: 'Cond 1 · Frequent (Last 4W)',
+                COND2: 'Cond 2 · Recurring (Last 8W)',
+                COND3: `Cond 3 · Multi-crane (Last ${analysisResult.cond3Weeks}W)`
+            };
+            currentDetailRows = [...rows];
+            document.getElementById('detailsTitle').innerText =
+                `${titles[activeConditionFilter] || titles.ALL} (${currentDetailRows.length.toLocaleString()} records)`;
+            currentSortAsc = false;
+            showDetailDrawer();
+        }
+
         // ==========================================
-        // 7. Failure Charts (HTML, no chart library)
-        // ==========================================
-        const CHART_ROW_LIMIT = 10;
-        const RANK_GROUP_LIMIT = 6;
-        let showAllChartRows = false;
-        let chartItems = [];
-        let chartTips = [];
-
-        function esc(v) {
-            return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
-
-        function conditionKeys(item) {
-            const keys = [];
-            if (item.isCond1) keys.push(['c1', 'Cond 1 · Frequent']);
-            if (item.isCond2) keys.push(['c2', 'Cond 2 · Recurring']);
-            if (item.isCond3) keys.push(['c3', 'Cond 3 · Multi-crane']);
-            return keys;
-        }
-
-        function conditionBadges(item) {
-            return conditionKeys(item).map(([cls, text]) => `<span class="badge ${cls}"><i class="dot"></i>${text}</span>`).join('');
-        }
-
-        function conditionDots(item) {
-            return conditionKeys(item).map(([cls, text]) => `<i class="dot ${cls}" title="${text}"></i>`).join('');
-        }
-
-        function tip(text) {
-            chartTips.push(text);
-            return `data-tip="${chartTips.length - 1}"`;
-        }
-
-        function tipText(it) {
-            return `${it.crane}\n${it.failure}\n${conditionKeys(it).map(k => k[1]).join(', ')}\n` +
-                   `Last 2W: ${it.c2}   4W: ${it.c4}   8W: ${it.c8}\nLatest: ${it.latestLabel}\nClick to see the records`;
-        }
-
-        function craneName(it) {
-            return it.isCond3 ? `${it.affectedCranesCount} cranes` : it.crane;
-        }
-
-        function switchChartView(view) {
-            active3DView = view;
-            const ids = { map: 'viewBtnMap', trend: 'viewBtnTrend', fleet: 'viewBtnFleet' };
-            Object.entries(ids).forEach(([k, id]) => document.getElementById(id).classList.toggle('active', k === view));
-            showAllChartRows = false;
-            renderAlertChart();
-        }
-
-        function toggleChartRows() {
-            showAllChartRows = !showAllChartRows;
-            renderAlertChart();
-        }
-
-        // How many weeks of history a bar covers under the current filter
-        function chartWindow() {
-            if (activeConditionFilter === 'COND1') return 4;
-            if (activeConditionFilter === 'COND3') return analysisResult.cond3Weeks;
-            return 8;
-        }
-
-        function getRowsForWindow(alertItem, weeks) {
-            if (!alertItem) return [];
-            if (weeks === 2) return alertItem.rows2W || [];
-            if (weeks === 4) return alertItem.rows4W || [];
-            return alertItem.rows8W || [];
-        }
-
-        function windowCount(it, weeks) {
-            return getRowsForWindow(it, weeks).length;
-        }
-
-        function getActiveAlertWindow(alertItem) {
-            if (activeConditionFilter === 'COND1') return 4;
-            if (activeConditionFilter === 'COND2') return 8;
-            if (activeConditionFilter === 'COND3') return analysisResult.cond3Weeks;
-            if (alertItem && alertItem.isCond3) return analysisResult.cond3Weeks;
-            if (alertItem && alertItem.isCond2) return 8;
-            return 4;
-        }
-
-        function visibleRows(sorted) {
-            chartItems = showAllChartRows ? sorted : sorted.slice(0, CHART_ROW_LIMIT);
-            return chartItems;
-        }
-
-        function moreButton(total) {
-            if (total <= CHART_ROW_LIMIT) return '';
-            return `<button class="btn btn-sm more" onclick="toggleChartRows()">${showAllChartRows ? 'Show top ' + CHART_ROW_LIMIT : 'Show all ' + total}</button>`;
-        }
-
+<!-- ... existing code ... -->
         function renderRankChart(items) {
-            const weeks = chartWindow();
-            const sorted = [...items].sort((a, b) => windowCount(b, weeks) - windowCount(a, weeks) || b.c2 - a.c2);
-            const max = Math.max(...sorted.map(it => windowCount(it, weeks)), 1);
-            const segments = [
+            const sorted = [...items].sort((a, b) =>
+                windowCount(b, getActiveAlertWindow(b)) - windowCount(a, getActiveAlertWindow(a)) || b.c2 - a.c2
+            );
+            const max = Math.max(...sorted.map(it => windowCount(it, getActiveAlertWindow(it))), 1);
+            const maxWeeks = Math.max(...sorted.map(it => getActiveAlertWindow(it)), 2);
+
+            const allSegments = [
                 { label: 'Last 2 weeks', color: 'var(--r1)', upTo: 2, value: it => it.c2 },
                 { label: '3–4 weeks ago', color: 'var(--r2)', upTo: 4, value: it => it.c4 - it.c2 },
                 { label: '5–8 weeks ago', color: 'var(--r3)', upTo: 8, value: it => it.c8 - it.c4 }
-            ].filter(s => s.upTo <= weeks);
+            ];
+            const legendSegments = allSegments.filter(s => s.upTo <= maxWeeks);
 
             const limit = showAllChartRows ? Infinity : RANK_GROUP_LIMIT;
             const groups = [
@@ -1458,13 +233,17 @@
             chartItems = [];
             const row = (it, rank) => {
                 const i = chartItems.push(it) - 1;
-                const total = windowCount(it, weeks);
-                const bars = segments.filter(s => s.value(it) > 0)
-                    .map(s => `<i style="flex:${s.value(it)} 0 0; background:${s.color}" ${tip(`${s.label}: ${s.value(it)}\n${it.crane} · ${it.failure}`)}></i>`)
+                const w = getActiveAlertWindow(it);
+                const total = windowCount(it, w);
+                const rowSegments = allSegments.filter(s => s.upTo <= w);
+                const bars = rowSegments.filter(s => s.value(it) > 0)
+                    .map(s => `<i style="flex:${s.value(it)} 0 0; background:${s.color}" ${tip(`${s.label}: ${s.value(it)}\n${it.crane} · ${it.failure}\nWindow: Last ${w}W`)}></i>`)
                     .join('');
-                const name = it.isCond3 ? [it.failure, craneName(it)] : [`${it.crane} · ${it.failure}`, conditionKeys(it).map(k => k[1].split(' · ')[1]).join(' + ')];
+                const name = it.isCond3
+                    ? [it.failure, `${craneName(it)} · Last ${w}W`]
+                    : [`${it.crane} · ${it.failure}`, `${conditionKeys(it).map(k => k[1].split(' · ')[1]).join(' + ')} · Last ${w}W`];
                 return `
-                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], ${weeks})" ${tip(tipText(it))}>
+                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], ${w})" ${tip(`Window: Last ${w}W (${total} failures)\n${tipText(it)}`)}>
                         <span class="rank-no">${rank}</span>
                         <span class="row-name"><b>${esc(name[0])}</b><span>${conditionDots(it)} ${esc(name[1])}</span></span>
                         <span class="bar-line">
@@ -1482,613 +261,11 @@
             const more = truncated ? `<button class="btn btn-sm more" onclick="toggleChartRows()">${showAllChartRows ? 'Show top ' + RANK_GROUP_LIMIT : 'Show all ' + sorted.length}</button>` : '';
 
             return {
-                help: `Longer bar = more failures in the last ${weeks} weeks. Darker = more recent.`,
-                legend: segments.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join(''),
+                help: `Bar length = failures in each alert's detection window (Cond 1: 4W, Cond 2: 8W, Cond 3: ${analysisResult.cond3Weeks}W). Darker = more recent.`,
+                legend: legendSegments.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join(''),
                 html: `<div class="rank">${body}</div>${more}`
             };
         }
 
         function renderTrendChart(items) {
-            const labels = analysisResult.recentWeeksLabels.map((w, i) => i === 7 ? 'Latest' : w);
-            const max = Math.max(...items.map(it => Math.max(...it.weekCounts)), 1);
-
-            const rows = visibleRows(items).map((it, i) => {
-                const cells = it.weekCounts.map((v, wi) => {
-                    const strength = v / max;
-                    const style = v === 0 ? '' : `style="background: color-mix(in srgb, var(--r1) ${Math.round(18 + strength * 82)}%, #fff); color: ${strength > 0.4 ? '#fff' : 'var(--text)'}"`;
-                    return `<span class="cell" ${style} ${tip(`${labels[wi]}: ${v} failure(s)\n${it.crane}\n${it.failure}`)}>${v || ''}</span>`;
-                }).join('');
-                return `
-                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], 8)">
-                        <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(craneName(it))}</span></span>
-                        ${cells}
-                        <span class="total">${it.weekCounts.reduce((a, v) => a + v, 0)}</span>
-                    </button>`;
-            }).join('');
-
-            return {
-                help: 'Each square is one week (7 days). Darker = more failures that week. Read left to right: old to new.',
-                legend: '',
-                html: `<div class="heat-wrap"><div class="heat">
-                    <div class="chart-row colhead"><span></span>${labels.map(l => `<span>${l}</span>`).join('')}<span class="total">Total</span></div>
-                    ${rows}
-                </div></div>${moreButton(items.length)}`
-            };
-        }
-
-        function renderSpreadChart(items) {
-            const sorted = [...items].sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || windowCount(b, getActiveAlertWindow(b)) - windowCount(a, getActiveAlertWindow(a)));
-            const maxCranes = Math.max(...sorted.map(it => it.affectedCranesCount || 1), 1);
-            const maxCount = Math.max(...sorted.map(it => windowCount(it, getActiveAlertWindow(it))), 1);
-            const bar = (value, max) => `
-                <span class="bar-line">
-                    <span class="bar-track"><span class="bar" style="width:${value / max * 100}%"><i style="flex:1"></i></span></span>
-                    <span class="bar-num">${value}</span>
-                </span>`;
-
-            const rows = visibleRows(sorted).map((it, i) => {
-                const w = getActiveAlertWindow(it);
-                const cnt = windowCount(it, w);
-                return `
-                <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], ${w})" ${tip(`${it.failure}\nCranes: ${it.cranesList.join(', ')}\nWindow: Last ${w}W (${cnt} failures)\n${tipText(it).split('\n').slice(2).join('\n')}`)}>
-                    <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(it.cranesList.join(', '))}</span></span>
-                    ${bar(it.affectedCranesCount || 1, maxCranes)}
-                    ${bar(cnt, maxCount)}
-                </button>`;
-            }).join('');
-
-            return {
-                help: 'A long "cranes affected" bar means a fleet-wide problem, not a single-machine one.',
-                legend: '',
-                html: `<div class="spread">
-                    <div class="chart-row colhead"><span>Failure type / cranes</span><span>Cranes affected</span><span>Failures in alert window</span></div>
-                    ${rows}
-                </div>${moreButton(sorted.length)}`
-            };
-        }
-
-        function renderAlertChart() {
-            const chartEl = document.getElementById('alertChart');
-            const items = getFilteredAlertsList();
-            chartTips = [];
-            hideTooltip();
-
-            if (!items || items.length === 0) {
-                document.getElementById('chartHelp').innerText = '';
-                document.getElementById('chartLegend').innerHTML = '';
-                chartEl.innerHTML = '<div class="empty"><h2>No alerts match this filter</h2><p>Select "All alerts" or adjust the detection settings.</p></div>';
-                return;
-            }
-
-            const renderers = { map: renderRankChart, trend: renderTrendChart, fleet: renderSpreadChart };
-            const view = renderers[active3DView](items);
-            document.getElementById('chartHelp').innerText = view.help;
-            document.getElementById('chartLegend').innerHTML = view.legend;
-            chartEl.innerHTML = view.html;
-        }
-
-        function hideTooltip() {
-            document.getElementById('tooltip').classList.add('hidden');
-        }
-
-        document.addEventListener('mousemove', (e) => {
-            const target = e.target.closest ? e.target.closest('[data-tip]') : null;
-            if (!target) return hideTooltip();
-            const box = document.getElementById('tooltip');
-            box.textContent = chartTips[target.dataset.tip];
-            box.classList.remove('hidden');
-            const x = Math.min(e.clientX + 14, window.innerWidth - box.offsetWidth - 8);
-            const y = e.clientY + 16 + box.offsetHeight > window.innerHeight ? e.clientY - box.offsetHeight - 12 : e.clientY + 16;
-            box.style.left = `${Math.max(8, x)}px`;
-            box.style.top = `${y}px`;
-        });
-
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeDetails();
-        });
-
-        // ==========================================
-        // 8. Alert Summary Table & Export
-        // ==========================================
-        function renderAlertTable() {
-            const tbody = document.getElementById('alertTableBody');
-            const list = getFilteredAlertsList();
-
-            if (!list || list.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No alerts for the selected filter.</td></tr>`;
-                return;
-            }
-
-            const countCell = (idx, count, weeks, extraClass = '') => {
-                if (count <= 0) return `<td class="num dim">0</td>`;
-                return `<td class="num ${extraClass}"><button type="button" class="count-btn" title="View ${count} record(s) from Last ${weeks}W" onclick="openAlertDetailsByIndex(${idx}, ${weeks})">${count}</button></td>`;
-            };
-
-            tbody.innerHTML = list.map((item, idx) => {
-                const w = getActiveAlertWindow(item);
-                return `
-                <tr>
-                    <td><div class="badges">${conditionBadges(item)}</div></td>
-                    <td class="strong">${esc(item.crane)}</td>
-                    <td>${esc(item.failure)}</td>
-                    ${countCell(idx, item.c2, 2, 'strong')}
-                    ${countCell(idx, item.c4, 4, item.c4 >= 3 ? 'hit' : '')}
-                    ${countCell(idx, item.c8, 8, '')}
-                    <td style="white-space:nowrap">${esc(item.latestLabel)}</td>
-                    <td class="num"><button class="btn btn-sm" onclick="openAlertDetailsByIndex(${idx}, ${w})">Details (${w}W)</button></td>
-                </tr>`;
-            }).join('');
-        }
-
-        function openAlertDetailsByIndex(idx, weeks) {
-            const list = getFilteredAlertsList();
-            if (list[idx]) openAlertDetails(list[idx], weeks);
-        }
-
-        function openAlertDetails(alertItem, weeks) {
-            const targetWeeks = weeks || getActiveAlertWindow(alertItem);
-            const rows = getRowsForWindow(alertItem, targetWeeks);
-            if (!alertItem || !rows || rows.length === 0) {
-                showToast('No detail records available.', 'warning');
-                return;
-            }
-            currentDetailRows = [...rows];
-            document.getElementById('detailsTitle').innerText =
-                `${alertItem.crane} · ${alertItem.failure} · Last ${targetWeeks}W (${currentDetailRows.length} records)`;
-            currentSortAsc = false;
-            showDetailDrawer();
-        }
-
-        function exportAlertsAsCSV() {
-            const list = getFilteredAlertsList();
-            if (!list || list.length === 0) {
-                showToast('No alerts to export.', 'warning');
-                return;
-            }
-            let csvContent = '\uFEFF';
-            csvContent += '"Conditions","Crane / Affected Cranes","Failure Type","Last 2W","Last 4W","Last 8W","Latest Date"\r\n';
-            list.forEach(item => {
-                const conds = [];
-                if (item.isCond1) conds.push('Cond 1 (4W Frequent)');
-                if (item.isCond2) conds.push('Cond 2 (8W+2W Recurring)');
-                if (item.isCond3) conds.push('Cond 3 (Multi-Crane)');
-                csvContent += [
-                    `"${conds.join('; ')}"`,
-                    `"${String(item.crane).replace(/"/g, '""')}"`,
-                    `"${String(item.failure).replace(/"/g, '""')}"`,
-                    item.c2, item.c4, item.c8,
-                    `"${item.latestLabel}"`
-                ].join(',') + '\r\n';
-            });
-            triggerDownload(csvContent, `Crane_HighFreq_Alerts_${activeConditionFilter}_${new Date().toISOString().slice(0, 10)}.csv`);
-        }
-
-        // ==========================================
-        // 9. PIVOT ANALYSIS (With 3 Filter Criteria)
-        // ==========================================
-        function initializePivotConfig() {
-            populateFieldDropdowns(currentFields);
-
-            const defaultFilter1 = 'Cat(Lv2)';
-            const defaultFilter2 = 'EQ.Group';
-            const defaultCol = 'Sub-cat(Lv3)';
-            const defaultVal = 'Sub-cat(Lv3)';
-            const rowCandidate = currentFields.find(f => f.toLowerCase().includes('week') || f.includes('주차') || f.includes('주치')) || currentFields[1] || currentFields[0];
-
-            const finalFilter1 = currentFields.includes(defaultFilter1) ? defaultFilter1 : currentFields[0];
-            const finalFilter2 = currentFields.includes(defaultFilter2) ? defaultFilter2 : (currentFields.length > 1 ? currentFields[1] : '');
-            const finalCol = currentFields.includes(defaultCol) ? defaultCol : '';
-            const finalVal = currentFields.includes(defaultVal) ? defaultVal : currentFields[0];
-
-            setSelectValue('filterFieldSelect1', finalFilter1);
-            setSelectValue('filterFieldSelect2', finalFilter2);
-            setSelectValue('filterFieldSelect3', ''); // Optional 3rd filter starts unselected
-            setSelectValue('rowFieldSelect', rowCandidate);
-            setSelectValue('colFieldSelect', finalCol);
-            setSelectValue('valFieldSelect', finalVal);
-            setSelectValue('aggTypeSelect', 'COUNT');
-
-            document.getElementById('filter1Search').value = '';
-            document.getElementById('filter2Search').value = '';
-            document.getElementById('filter3Search').value = '';
-
-            updateFilterCheckboxes(1);
-            updateFilterCheckboxes(2);
-            updateFilterCheckboxes(3);
-        }
-
-        function populateFieldDropdowns(fields) {
-            const filterSel1 = document.getElementById('filterFieldSelect1');
-            const filterSel2 = document.getElementById('filterFieldSelect2');
-            const filterSel3 = document.getElementById('filterFieldSelect3');
-            const rowSel = document.getElementById('rowFieldSelect');
-            const colSel = document.getElementById('colFieldSelect');
-            const valSel = document.getElementById('valFieldSelect');
-
-            filterSel1.innerHTML = '<option value="">-- Select Field --</option>';
-            filterSel2.innerHTML = '<option value="">-- Select Field (Optional) --</option>';
-            filterSel3.innerHTML = '<option value="">-- Select Field (Optional) --</option>';
-            rowSel.innerHTML = '<option value="">-- Select --</option>';
-            colSel.innerHTML = '<option value="">-- (No Vertical Axis) --</option>';
-            valSel.innerHTML = '<option value="">-- Select --</option>';
-
-            fields.forEach(f => {
-                filterSel1.appendChild(new Option(f, f));
-                filterSel2.appendChild(new Option(f, f));
-                filterSel3.appendChild(new Option(f, f));
-                rowSel.appendChild(new Option(f, f));
-                colSel.appendChild(new Option(f, f));
-                valSel.appendChild(new Option(f, f));
-            });
-        }
-
-        function setSelectValue(id, val) {
-            const el = document.getElementById(id);
-            if ([...el.options].some(o => o.value === val)) el.value = val;
-        }
-
-        function updateFilterCheckboxes(filterNum) {
-            const filterField = document.getElementById(`filterFieldSelect${filterNum}`).value;
-            const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
-            const counter = document.getElementById(`filter${filterNum}Counter`);
-            const searchInput = document.getElementById(`filter${filterNum}Search`);
-            if (searchInput) searchInput.value = '';
-
-            if (!filterField || currentDataRows.length === 0) {
-                container.innerHTML = `<p>${filterNum === 3 ? 'Select a 3rd field to enable filtering.' : 'Please select a field.'}</p>`;
-                if (counter) counter.innerText = '0/0 selected';
-                resetPivotSortAndGenerate();
-                return;
-            }
-
-            const uniqueValues = new Set();
-            currentDataRows.forEach(row => {
-                const val = (row[filterField] !== undefined && row[filterField] !== '') ? row[filterField] : '(Empty)';
-                uniqueValues.add(String(val));
-            });
-
-            const sortedValues = [...uniqueValues].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-            container.innerHTML = '';
-            sortedValues.forEach(val => {
-                const label = document.createElement('label');
-                label.className = 'filter-item';
-                label.setAttribute('data-val', val.toLowerCase());
-                label.innerHTML = `<input type="checkbox" value="${esc(val)}" checked onchange="handleCheckboxChange(${filterNum})"><span>${esc(val)}</span>`;
-                container.appendChild(label);
-            });
-
-            updateFilterCounter(filterNum);
-            resetPivotSortAndGenerate();
-        }
-
-        function handleCheckboxChange(filterNum) {
-            updateFilterCounter(filterNum);
-            applyFiltersAndGeneratePivot();
-        }
-
-        function updateFilterCounter(filterNum) {
-            const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
-            const counter = document.getElementById(`filter${filterNum}Counter`);
-            if (!container || !counter) return;
-            const all = container.querySelectorAll('input[type="checkbox"]').length;
-            const checked = container.querySelectorAll('input[type="checkbox"]:checked').length;
-            counter.innerText = `${checked}/${all} selected`;
-        }
-
-        function toggleAllFilters(filterNum, check) {
-            const container = document.getElementById(`filterCheckboxContainer${filterNum}`);
-            container.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = check);
-            updateFilterCounter(filterNum);
-            applyFiltersAndGeneratePivot();
-        }
-
-        function filterCheckboxItems(filterNum) {
-            const term = document.getElementById(`filter${filterNum}Search`).value.toLowerCase().trim();
-            const items = document.getElementById(`filterCheckboxContainer${filterNum}`).querySelectorAll('.filter-item');
-            items.forEach(item => {
-                const val = item.getAttribute('data-val') || '';
-                item.classList.toggle('hidden', term && !val.includes(term));
-            });
-        }
-
-        function applyFiltersAndGeneratePivot() {
-            let targetData = currentDataRows;
-
-            // Combine Filter Criteria 1, 2, and 3 with logical AND
-            for (let fNum = 1; fNum <= 3; fNum++) {
-                const field = document.getElementById(`filterFieldSelect${fNum}`).value;
-                if (field) {
-                    const checkedVals = Array.from(
-                        document.getElementById(`filterCheckboxContainer${fNum}`).querySelectorAll('input[type="checkbox"]:checked')
-                    ).map(cb => cb.value);
-                    targetData = targetData.filter(row =>
-                        checkedVals.includes(String(row[field] !== undefined && row[field] !== '' ? row[field] : '(Empty)'))
-                    );
-                }
-            }
-
-            filteredRowsCache = targetData;
-            generatePivotTable();
-        }
-
-        function resetPivotSortAndGenerate() {
-            pivotSortCol = '';
-            pivotSortAsc = false;
-            applyFiltersAndGeneratePivot();
-        }
-
-        function sortPivotTable(colKey) {
-            if (pivotSortCol === colKey) pivotSortAsc = !pivotSortAsc;
-            else { pivotSortCol = colKey; pivotSortAsc = false; }
-            generatePivotTable();
-        }
-
-        function generatePivotTable() {
-            const rowField = document.getElementById('rowFieldSelect').value;
-            const colField = document.getElementById('colFieldSelect').value;
-            const valField = document.getElementById('valFieldSelect').value;
-            const aggType = document.getElementById('aggTypeSelect').value;
-
-            const tableHead = document.getElementById('pivotHead');
-            const tableBody = document.getElementById('pivotBody');
-            const badge = document.getElementById('pivotSummaryBadge');
-
-            if (!rowField || !valField) {
-                tableHead.innerHTML = `<tr><th>Please select Row and Value fields.</th></tr>`;
-                tableBody.innerHTML = '';
-                badge.classList.add('hidden');
-                return;
-            }
-            if (filteredRowsCache.length === 0) {
-                tableHead.innerHTML = `<tr><th>No data matches the selected filter criteria.</th></tr>`;
-                tableBody.innerHTML = '';
-                badge.classList.add('hidden');
-                return;
-            }
-
-            const rowKeysSet = new Set();
-            const colKeysSet = new Set();
-            matrixDataRows = {};
-
-            filteredRowsCache.forEach(row => {
-                rowKeysSet.add(String(row[rowField] !== undefined && row[rowField] !== '' ? row[rowField] : '(Empty)'));
-                if (colField) colKeysSet.add(String(row[colField] !== undefined && row[colField] !== '' ? row[colField] : '(Empty)'));
-            });
-
-            let rowKeys = [...rowKeysSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-            const colKeys = colField ? [...colKeysSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : ['Value'];
-
-            const matrix = {};
-            const rowTotalCache = {};
-
-            rowKeys.forEach(r => {
-                matrix[r] = {}; rowTotalCache[r] = [];
-                matrixDataRows[r] = { '__ROW_TOTAL__': [] };
-                colKeys.forEach(c => { matrix[r][c] = []; matrixDataRows[r][c] = []; });
-            });
-            matrixDataRows['__COL_TOTAL__'] = {};
-            colKeys.forEach(c => { matrixDataRows['__COL_TOTAL__'][c] = []; });
-            matrixDataRows['__GRAND_TOTAL__'] = [];
-
-            filteredRowsCache.forEach(row => {
-                const rVal = String(row[rowField] !== undefined && row[rowField] !== '' ? row[rowField] : '(Empty)');
-                const cVal = colField ? String(row[colField] !== undefined && row[colField] !== '' ? row[colField] : '(Empty)') : 'Value';
-                const rawNum = parseFloat(row[valField]);
-                const numVal = !isNaN(rawNum) ? rawNum : 1;
-
-                if (matrix[rVal] && matrix[rVal][cVal]) {
-                    matrix[rVal][cVal].push(numVal);
-                    rowTotalCache[rVal].push(numVal);
-                    matrixDataRows[rVal][cVal].push(row);
-                    matrixDataRows[rVal]['__ROW_TOTAL__'].push(row);
-                    matrixDataRows['__COL_TOTAL__'][cVal].push(row);
-                    matrixDataRows['__GRAND_TOTAL__'].push(row);
-                }
-            });
-
-            function calcAggregate(arr) {
-                if (!arr || arr.length === 0) return 0;
-                if (aggType === 'COUNT') return arr.length;
-                if (aggType === 'SUM') return arr.reduce((acc, v) => acc + v, 0);
-                if (aggType === 'AVERAGE') return arr.reduce((acc, v) => acc + v, 0) / arr.length;
-                return 0;
-            }
-
-            if (pivotSortCol) {
-                rowKeys.sort((a, b) => {
-                    let valA = 0, valB = 0;
-                    if (pivotSortCol === '__ROW_TOTAL__') {
-                        valA = calcAggregate(rowTotalCache[a]);
-                        valB = calcAggregate(rowTotalCache[b]);
-                    } else if (matrix[a][pivotSortCol] && matrix[b][pivotSortCol]) {
-                        valA = calcAggregate(matrix[a][pivotSortCol]);
-                        valB = calcAggregate(matrix[b][pivotSortCol]);
-                    }
-                    return pivotSortAsc ? valA - valB : valB - valA;
-                });
-            }
-
-            const show = v => v === 0 ? '-' : (aggType === 'AVERAGE' ? v.toFixed(1) : v.toLocaleString());
-            const icon = key => pivotSortCol === key ? (pivotSortAsc ? '▲' : '▼') : '';
-            pivotKeys = { rows: rowKeys, cols: colKeys };
-
-            tableHead.innerHTML = `<tr><th>${esc(rowField)} / ${esc(colField || 'Summary')}</th>` +
-                colKeys.map((c, ci) => `<th class="sortable" data-sort="${icon(c)}" title="Click to sort" onclick="sortPivotTable(pivotKeys.cols[${ci}])">${esc(c)}</th>`).join('') +
-                `<th class="sortable row-total" data-sort="${icon('__ROW_TOTAL__')}" onclick="sortPivotTable('__ROW_TOTAL__')">Row Total</th></tr>`;
-
-            let grandTotalList = [];
-            let bodyHTML = `<tr class="grand"><td>Grand Total</td>`;
-            colKeys.forEach((c, ci) => {
-                const values = [];
-                rowKeys.forEach(r => values.push(...matrix[r][c]));
-                grandTotalList.push(...values);
-                bodyHTML += `<td class="pivot-cell" onclick="showDetails('__COL_TOTAL__', pivotKeys.cols[${ci}])">${show(calcAggregate(values))}</td>`;
-            });
-            bodyHTML += `<td class="pivot-cell" onclick="showDetails('__GRAND_TOTAL__', null)">${show(calcAggregate(grandTotalList))}</td></tr>`;
-
-            rowKeys.forEach((r, ri) => {
-                bodyHTML += `<tr><td>${esc(r)}</td>`;
-                colKeys.forEach((c, ci) => {
-                    bodyHTML += `<td class="pivot-cell" onclick="showDetails(pivotKeys.rows[${ri}], pivotKeys.cols[${ci}])">${show(calcAggregate(matrix[r][c]))}</td>`;
-                });
-                bodyHTML += `<td class="pivot-cell row-total" onclick="showDetails(pivotKeys.rows[${ri}], '__ROW_TOTAL__')">${show(calcAggregate(rowTotalCache[r]))}</td></tr>`;
-            });
-
-            tableBody.innerHTML = bodyHTML;
-            badge.innerText = `Summary: [${valField}] ${aggType} | Total ${filteredRowsCache.length.toLocaleString()} rows`;
-            badge.classList.remove('hidden');
-        }
-
-        // ==========================================
-        // 10. Detail Data View & CSV Exports
-        // ==========================================
-        function showDetails(rowKey, colKey) {
-            let targetData = [];
-            let desc = '';
-            if (rowKey === '__GRAND_TOTAL__') { targetData = matrixDataRows['__GRAND_TOTAL__']; desc = 'Grand Total (All)'; }
-            else if (rowKey === '__COL_TOTAL__') { targetData = matrixDataRows['__COL_TOTAL__'][colKey]; desc = `[Col Total] ${colKey}`; }
-            else if (colKey === '__ROW_TOTAL__') { targetData = matrixDataRows[rowKey]['__ROW_TOTAL__']; desc = `[Row Total] ${rowKey}`; }
-            else { targetData = matrixDataRows[rowKey][colKey]; desc = `[${rowKey} / ${colKey}]`; }
-
-            if (!targetData || targetData.length === 0) {
-                showToast('No detail data available for this item.', 'warning');
-                return;
-            }
-
-            currentDetailRows = [...targetData];
-            document.getElementById('detailsTitle').innerText = `${desc} (${currentDetailRows.length.toLocaleString()} records)`;
-            currentSortAsc = true;
-            showDetailDrawer();
-        }
-
-        function renderDetailFieldCheckboxes() {
-            const container = document.getElementById('detailFieldCheckboxContainer');
-            container.innerHTML = '';
-            currentFields.forEach(field => {
-                const label = document.createElement('label');
-                label.className = 'check-label';
-                const checked = selectedDetailFields.includes(field) ? 'checked' : '';
-                label.innerHTML = `<input type="checkbox" value="${esc(field)}" ${checked} onchange="updateSelectedDetailFields()"><span>${esc(field)}</span>`;
-                container.appendChild(label);
-            });
-        }
-
-        function toggleAllDetailFields(check) {
-            document.getElementById('detailFieldCheckboxContainer').querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = check);
-            updateSelectedDetailFields();
-        }
-
-        function updateSelectedDetailFields() {
-            selectedDetailFields = Array.from(document.getElementById('detailFieldCheckboxContainer').querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
-            renderDetailsTable();
-        }
-
-        function renderDetailsTable() {
-            const thead = document.getElementById('detailsHead');
-            const tbody = document.getElementById('detailsBody');
-
-            thead.innerHTML = '<tr>' + selectedDetailFields.map((field, i) => {
-                const icon = currentSortField === field ? (currentSortAsc ? '▲' : '▼') : '';
-                return `<th class="sortable" data-sort="${icon}" onclick="sortDetails(selectedDetailFields[${i}])">${esc(field)}</th>`;
-            }).join('') + '</tr>';
-
-            tbody.innerHTML = currentDetailRows.map(row =>
-                '<tr>' + selectedDetailFields.map(field => {
-                    const val = row[field] !== undefined && row[field] !== null ? row[field] : '';
-                    return `<td>${esc(val)}</td>`;
-                }).join('') + '</tr>'
-            ).join('');
-        }
-
-        function sortDetails(field) {
-            if (currentSortField === field) currentSortAsc = !currentSortAsc;
-            else { currentSortField = field; currentSortAsc = true; }
-
-            currentDetailRows.sort((a, b) => {
-                let valA = a[field] !== undefined && a[field] !== null ? a[field] : '';
-                let valB = b[field] !== undefined && b[field] !== null ? b[field] : '';
-
-                const isDateStrA = typeof valA === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valA);
-                const isDateStrB = typeof valB === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valB);
-
-                if (isDateStrA || isDateStrB) {
-                    const timeA = new Date(valA).getTime() || 0;
-                    const timeB = new Date(valB).getTime() || 0;
-                    return currentSortAsc ? timeA - timeB : timeB - timeA;
-                }
-                if (typeof valA === 'number' && typeof valB === 'number') {
-                    return currentSortAsc ? valA - valB : valB - valA;
-                }
-                return currentSortAsc
-                    ? String(valA).localeCompare(String(valB), undefined, { numeric: true })
-                    : String(valB).localeCompare(String(valA), undefined, { numeric: true });
-            });
-            renderDetailsTable();
-        }
-
-        function downloadPivotAsCSV() {
-            const table = document.getElementById('pivotTable');
-            if (!table || table.rows.length <= 1) {
-                showToast('No pivot table data to export.', 'warning');
-                return;
-            }
-            let csvContent = '\uFEFF';
-            for (let r of table.rows) {
-                let rowData = [];
-                for (let c of r.cells) rowData.push(`"${c.innerText.replace(/"/g, '""')}"`);
-                csvContent += rowData.join(',') + '\r\n';
-            }
-            triggerDownload(csvContent, `Crane_Pivot_${new Date().toISOString().slice(0, 10)}.csv`);
-        }
-
-        function downloadDetailsAsCSV() {
-            if (!currentDetailRows || currentDetailRows.length === 0) {
-                showToast('No detail data to export.', 'warning');
-                return;
-            }
-            let csvContent = '\uFEFF';
-            csvContent += selectedDetailFields.map(f => `"${f.replace(/"/g, '""')}"`).join(',') + '\r\n';
-            currentDetailRows.forEach(row => {
-                const line = selectedDetailFields.map(f => `"${String(row[f] !== undefined && row[f] !== null ? row[f] : '').replace(/"/g, '""')}"`).join(',');
-                csvContent += line + '\r\n';
-            });
-            triggerDownload(csvContent, `Crane_Details_${new Date().toISOString().slice(0, 10)}.csv`);
-        }
-
-        function triggerDownload(content, filename) {
-            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.setAttribute('download', filename);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
-
-        function toggleSettings() {
-            const hidden = document.getElementById('settingsPanel').classList.toggle('hidden');
-            document.getElementById('settingsToggle').setAttribute('aria-expanded', !hidden);
-        }
-
-        function showDetailDrawer() {
-            hideTooltip();
-            renderDetailFieldCheckboxes();
-            currentSortField = selectedDetailFields.length > 0 ? selectedDetailFields[0] : '';
-            document.getElementById('detailsSection').classList.remove('hidden');
-            renderDetailsTable();
-            document.getElementById('detailsCloseBtn').focus();
-        }
-
-        function closeDetails() {
-            document.getElementById('detailsSection').classList.add('hidden');
-        }
-
-        // ==========================================
-        // 11. App Initialization
-        // ==========================================
-        window.addEventListener('DOMContentLoaded', () => {
-            checkAuthStatusOnLoad();
-        });
-    </script>
-</body>
-</html>
+<!-- ... existing code ... -->
