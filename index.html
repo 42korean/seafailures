@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Rev016 03 -->
-    <title>Crane Failure History Analyzer Rev016 03</title>
+    <!-- Rev17 -->
+    <title>Crane Failure History Analyzer Rev17</title>
     <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
     <script src="data/backup_data.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -84,7 +84,38 @@
 
         /* ---------- settings ---------- */
         .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-        #settingsPanel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; padding: 18px 20px; }
+        #settingsPanel, #priorityColumnPanel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; padding: 18px 20px; }
+
+        /* ---------- Top Priority Tab ---------- */
+        .priority-select-wrap { display: inline-flex; align-items: center; gap: 8px; }
+        .priority-select-wrap label { font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+        .priority-select-wrap select { width: 120px; height: 34px; }
+        .pie-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: center; }
+        .pie-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+        .pie-svg { width: 240px; height: 240px; max-width: 100%; overflow: visible; }
+        .pie-slice { cursor: pointer; transition: transform 0.18s ease, opacity 0.18s ease; }
+        .pie-slice:hover { opacity: 0.88; }
+        .pie-label { pointer-events: none; font-size: 11px; font-weight: 700; fill: #ffffff; text-anchor: middle; dominant-baseline: central; text-shadow: 0 1px 2px rgba(0,0,0,0.45); }
+        .pie-caption { font-size: 12px; color: var(--text-3); text-align: center; }
+
+        .pie-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .pie-item { display: grid; grid-template-columns: 24px 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); text-align: left; transition: border-color 0.15s ease, background 0.15s ease; }
+        .pie-item:hover { background: var(--subtle); border-color: var(--line-strong); }
+        .pie-item.active { border-color: var(--blue); background: var(--blue-soft); }
+        .pie-rank { font-size: 12px; font-weight: 700; color: var(--text-3); text-align: center; }
+        .pie-swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+        .pie-item-main { min-width: 0; }
+        .pie-item-name { display: block; font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pie-item-bar { margin-top: 4px; height: 6px; border-radius: 99px; background: #eef1f5; overflow: hidden; }
+        .pie-item-bar i { display: block; height: 100%; border-radius: 99px; }
+        .pie-item-stats { text-align: right; white-space: nowrap; }
+        .pie-item-pct { display: block; font-size: 13px; font-weight: 700; color: var(--text); }
+        .pie-item-cnt { display: block; font-size: 11px; color: var(--text-3); }
+
+        .priority-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+        .pie-layout-compact { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; align-items: start; }
+        .pie-layout-compact .pie-svg { width: 204px; height: 204px; }
+        .pie-list-scroll { max-height: 310px; overflow-y: auto; padding-right: 2px; }
 
         /* ---------- KPI cards ---------- */
         .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -100,6 +131,7 @@
 
         /* ---------- badges ---------- */
         .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #f2f4f6; color: var(--text-2); white-space: nowrap; }
+        .badge.blue { background: var(--blue-soft); color: var(--blue-hover); }
         .badge.c1 { background: #fdecec; } .badge.c2 { background: #fff3e0; } .badge.c3 { background: #f0ecff; }
         .badge.c1 .dot, .dot.c1 { background: var(--c1); }
         .badge.c2 .dot, .dot.c2 { background: var(--c2); }
@@ -177,7 +209,7 @@
         #pivotTable td.pivot-cell { cursor: pointer; }
         #pivotTable tbody td.pivot-cell:hover { background: var(--blue-soft); color: var(--blue-hover); }
 
-        /* ---------- pivot filters ---------- */
+        /* ---------- pivot & priority filters ---------- */
         .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
         .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
         .filter-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -215,6 +247,9 @@
         @keyframes shake { 0%,100% { transform: none; } 20%,60% { transform: translateX(-6px); } 40%,80% { transform: translateX(6px); } }
         .shake { animation: shake .35s ease-in-out; }
 
+        @media (max-width: 1180px) {
+            .priority-split { grid-template-columns: minmax(0, 1fr); }
+        }
         @media (max-width: 1100px) {
             .kpis, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .grid-3 { grid-template-columns: minmax(0, 1fr); }
@@ -225,7 +260,8 @@
             .side nav, .side-foot { flex-direction: row; }
             .side-foot { margin: 0 0 0 auto; }
             .main { padding: 16px 14px 40px; }
-            #settingsPanel { grid-template-columns: minmax(0, 1fr); }
+            #settingsPanel, #priorityColumnPanel { grid-template-columns: minmax(0, 1fr); }
+            .pie-layout, .pie-layout-compact { grid-template-columns: minmax(0, 1fr); }
             .rank .chart-row { grid-template-columns: 20px minmax(0, 1fr); }
             .rank .bar-line { grid-column: 2; }
             .spread .chart-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -285,10 +321,13 @@
         <aside class="side">
             <div class="brand">
                 <strong>Crane Failure</strong>
-                <span>History Analyzer · Rev016 03</span>
+                <span>History Analyzer · Rev17</span>
             </div>
             <nav>
-                <button id="tabBtnMain" class="nav-item active" onclick="switchTab('main')">
+                <button id="tabBtnPriority" class="nav-item active" onclick="switchTab('priority')">
+                    <span>Top priority</span>
+                </button>
+                <button id="tabBtnMain" class="nav-item" onclick="switchTab('main')">
                     <span>Alerts</span>
                     <span id="mainAlertBadgeCount" class="count-pill hidden">0</span>
                 </button>
@@ -303,7 +342,7 @@
         <main class="main">
             <div class="topbar">
                 <div>
-                    <h1 id="pageTitle">High-Frequency Failure Alerts</h1>
+                    <h1 id="pageTitle">Top Priority Failure Analysis</h1>
                     <div class="meta-line">
                         <span id="syncStatus">Standby</span>
                         <span id="activeFileInfo" class="muted">No data loaded</span>
@@ -318,16 +357,153 @@
                     </select>
                     <button type="button" class="btn" onclick="document.getElementById('localFileInput').click()">Open CSV</button>
                     <input type="file" id="localFileInput" accept=".csv" onchange="handleLocalFileUpload(event)" class="hidden">
-                    <button type="button" class="btn" onclick="loadSampleData()" title="Generate ~250 synthetic crane failure records across 10 weeks">Load sample data</button>
+                    <button type="button" class="btn" onclick="loadSampleData()" title="Generate synthetic crane failure records across 10 weeks">Load sample data</button>
                 </div>
             </div>
 
-            <!-- TAB 1: Alerts -->
-            <section id="mainPageTab">
+            <!-- TAB 1: Top Priority -->
+            <section id="priorityPageTab">
+                <div id="priorityEmptyState" class="card empty">
+                    <h2>No data loaded yet</h2>
+                    <p>Select a terminal BU, open a CSV file, or load sample data to inspect top-ranked Cat3 failures and Cat2 breakdowns.</p>
+                    <button class="btn btn-primary" onclick="loadSampleData()">Load sample data</button>
+                </div>
+
+                <div id="priorityDashboardContent" class="hidden stack">
+                    <div class="toolbar">
+                        <span id="prioritySummaryMeta" class="muted">0 filtered records</span>
+                        <button class="btn btn-sm" id="priorityColSettingsToggle" aria-expanded="false" onclick="togglePriorityColumnSettings()">Column settings</button>
+                    </div>
+
+                    <div id="priorityColumnPanel" class="card hidden">
+                        <div class="field"><label for="prioColEqGroup">EQ Group column</label><select id="prioColEqGroup" onchange="rebuildPriorityFilters()"></select></div>
+                        <div class="field"><label for="prioColEqId">EQ ID column</label><select id="prioColEqId" onchange="rebuildPriorityFilters()"></select></div>
+                        <div class="field"><label for="prioColWeek">Week column</label><select id="prioColWeek" onchange="rebuildPriorityFilters()"></select></div>
+                        <div class="field"><label for="prioColCat2">Cat2 column</label><select id="prioColCat2" onchange="runPriorityAnalysis()"></select></div>
+                        <div class="field"><label for="prioColCat3">Cat3 column</label><select id="prioColCat3" onchange="runPriorityAnalysis()"></select></div>
+                    </div>
+
+                    <!-- Filters (EQ Group, EQ ID, Week) -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                <h2>Filters</h2>
+                                <span class="muted">EQ Group, EQ ID, Week (AND combined)</span>
+                            </div>
+                            <div class="card-actions">
+                                <button type="button" class="btn btn-sm" onclick="resetAllPriorityFilters()">Reset filters</button>
+                            </div>
+                        </div>
+                        <div class="card-body grid-3">
+                            <div class="filter-col">
+                                <div class="filter-bar">
+                                    <span class="strong">EQ Group</span>
+                                    <span>
+                                        <span id="prioFilterCounter_eqGroup" style="margin-right:6px">0/0</span>
+                                        <button type="button" class="btn-link" onclick="toggleAllPriorityFilter('eqGroup', true)">Select all</button>
+                                        <button type="button" class="btn-link quiet" onclick="toggleAllPriorityFilter('eqGroup', false)">Clear</button>
+                                    </span>
+                                </div>
+                                <input type="text" id="prioSearch_eqGroup" class="input" placeholder="Search EQ Group" oninput="searchPriorityFilter('eqGroup')">
+                                <div id="prioList_eqGroup" class="check-list"><p>Load data to filter.</p></div>
+                            </div>
+
+                            <div class="filter-col">
+                                <div class="filter-bar">
+                                    <span class="strong">EQ ID</span>
+                                    <span>
+                                        <span id="prioFilterCounter_eqId" style="margin-right:6px">0/0</span>
+                                        <button type="button" class="btn-link" onclick="toggleAllPriorityFilter('eqId', true)">Select all</button>
+                                        <button type="button" class="btn-link quiet" onclick="toggleAllPriorityFilter('eqId', false)">Clear</button>
+                                    </span>
+                                </div>
+                                <input type="text" id="prioSearch_eqId" class="input" placeholder="Search EQ ID" oninput="searchPriorityFilter('eqId')">
+                                <div id="prioList_eqId" class="check-list"><p>Load data to filter.</p></div>
+                            </div>
+
+                            <div class="filter-col">
+                                <div class="filter-bar">
+                                    <span class="strong">Week</span>
+                                    <span>
+                                        <span id="prioFilterCounter_week" style="margin-right:6px">0/0</span>
+                                        <button type="button" class="btn-link" onclick="toggleAllPriorityFilter('week', true)">Select all</button>
+                                        <button type="button" class="btn-link quiet" onclick="toggleAllPriorityFilter('week', false)">Clear</button>
+                                    </span>
+                                </div>
+                                <input type="text" id="prioSearch_week" class="input" placeholder="Search Week" oninput="searchPriorityFilter('week')">
+                                <div id="prioList_week" class="check-list"><p>Load data to filter.</p></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chart 1: Cat3 Top Priority Pie Chart -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                <h2>Cat3 Top Priority</h2>
+                                <span id="priorityTopNBadge" class="badge blue">Top 5 · 100%</span>
+                                <span id="priorityTopNCoverage" class="muted"></span>
+                            </div>
+                            <div class="card-actions">
+                                <div class="priority-select-wrap">
+                                    <label for="priorityTopNSelect">Priority</label>
+                                    <select id="priorityTopNSelect" onchange="runPriorityAnalysis()">
+                                        <option value="3">Top 3</option>
+                                        <option value="4">Top 4</option>
+                                        <option value="5" selected>Top 5</option>
+                                        <option value="6">Top 6</option>
+                                        <option value="7">Top 7</option>
+                                        <option value="8">Top 8</option>
+                                        <option value="9">Top 9</option>
+                                        <option value="10">Top 10</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="priorityCat3PieContainer"></div>
+                        </div>
+                    </div>
+
+                    <!-- Chart 2 & 3: Cat2 Pie Chart -> Clicked Cat2 Top 5 Cat3 -->
+                    <div class="priority-split">
+                        <div class="card">
+                            <div class="card-head">
+                                <div class="card-title">
+                                    <h2>Cat2 Distribution</h2>
+                                    <span id="priorityCat2Badge" class="badge">0 failures</span>
+                                </div>
+                                <span class="muted">Click a Cat2 slice or row</span>
+                            </div>
+                            <div class="card-body">
+                                <div id="priorityCat2PieContainer"></div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <div class="card-title">
+                                    <h2>Cat3 Top 5 by Cat2</h2>
+                                    <span id="prioritySelectedCat2Badge" class="badge blue">Select a Cat2</span>
+                                </div>
+                                <div class="card-actions">
+                                    <button type="button" id="viewSelectedCat2Btn" class="btn btn-sm hidden" onclick="openSelectedCat2Records()">View all records</button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div id="priorityCat2DrillContainer"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: Alerts -->
+            <section id="mainPageTab" class="hidden">
                 <div id="mainEmptyState" class="card empty">
                     <h2>No data loaded yet</h2>
                     <p>Select a terminal BU, open a CSV file, or load sample data. Frequent, recurring and multi-crane failures are detected automatically.</p>
-                    <button class="btn btn-primary" onclick="loadSampleData()">Load sample data (~250 rows)</button>
+                    <button class="btn btn-primary" onclick="loadSampleData()">Load sample data</button>
                 </div>
 
                 <div id="mainDashboardContent" class="hidden stack">
@@ -451,7 +627,7 @@
                 </div>
             </section>
 
-            <!-- TAB 2: Pivot -->
+            <!-- TAB 3: Pivot -->
             <section id="pivotAnalysisTab" class="hidden stack">
                 <div class="card">
                     <div class="card-head"><h2>Table setup</h2></div>
@@ -587,8 +763,13 @@
             "SBCP": "data/SBCP_20261116_152227.csv"
         };
 
-        // Allowed columns for Crane/Equipment and Failure Type selectors
         const ALLOWED_ALERT_FIELDS = ['eq.group', 'eq.id', 'cat(lv2)', 'sub-cat(lv3)'];
+
+        const PIE_COLORS = [
+            '#2272eb', '#0f8a5f', '#f08c00', '#7c5cfc', '#e5484d',
+            '#0ea5e9', '#14b8a6', '#f59e0b', '#ec4899', '#6366f1',
+            '#84cc16', '#64748b'
+        ];
 
         let currentDataRows = [];
         let currentFields = [];
@@ -604,8 +785,8 @@
         let currentSortField = '';
         let currentSortAsc = true;
 
-        // Main Page State
-        let activeTab = 'main';
+        // Tab & Alerts State
+        let activeTab = 'priority';        // 'priority' | 'main' | 'pivot'
         let active3DView = 'map';          // 'map' | 'trend' | 'fleet'
         let activeConditionFilter = 'ALL'; // 'ALL' | 'COND1' | 'COND2' | 'COND3'
 
@@ -625,6 +806,17 @@
             cond3Weeks: 4,
             cond3MinCranes: 3,
             cond3MinCount: 4
+        };
+
+        // Top Priority Tab State
+        let priorityTips = [];
+        let priorityState = {
+            filteredRows: [],
+            topCat3List: [],
+            cat2List: [],
+            selectedCat2: '',
+            drillCat3List: [],
+            selectedCat2Rows: []
         };
 
         // ==========================================
@@ -800,12 +992,25 @@
         // ==========================================
         function switchTab(tabName) {
             activeTab = tabName;
+            const isPriority = tabName === 'priority';
             const isMain = tabName === 'main';
+            const isPivot = tabName === 'pivot';
+
+            document.getElementById('priorityPageTab').classList.toggle('hidden', !isPriority);
             document.getElementById('mainPageTab').classList.toggle('hidden', !isMain);
-            document.getElementById('pivotAnalysisTab').classList.toggle('hidden', isMain);
+            document.getElementById('pivotAnalysisTab').classList.toggle('hidden', !isPivot);
+
+            document.getElementById('tabBtnPriority').classList.toggle('active', isPriority);
             document.getElementById('tabBtnMain').classList.toggle('active', isMain);
-            document.getElementById('tabBtnPivot').classList.toggle('active', !isMain);
-            document.getElementById('pageTitle').innerText = isMain ? 'High-Frequency Failure Alerts' : 'Pivot Analysis';
+            document.getElementById('tabBtnPivot').classList.toggle('active', isPivot);
+
+            const titles = {
+                priority: 'Top Priority Failure Analysis',
+                main: 'High-Frequency Failure Alerts',
+                pivot: 'Pivot Analysis'
+            };
+            document.getElementById('pageTitle').innerText = titles[tabName] || titles.priority;
+            hideTooltip();
         }
 
         // ==========================================
@@ -894,7 +1099,7 @@
             reader.readAsText(file, 'UTF-8');
         }
 
-        // Generate ~250 realistic synthetic crane failure records across 10 weeks
+        // Generate realistic synthetic crane failure records across 10 weeks
         function loadSampleData() {
             const headers = ['Date', 'Week', 'EQ.Group', 'Eq.ID', 'Cat(Lv2)', 'Sub-cat(Lv3)', 'Downtime(Min)', 'Description'];
             const rows = [headers.join(',')];
@@ -915,20 +1120,20 @@
                 ].join(','));
             };
 
-            // 1. Condition 1 & 2 Matches (Same crane >= 3 in 4W & >= 1 in 2W)
+            // 1. Condition 1 & 2 Matches
             [1, 6, 13, 21, 26].forEach((d, i) => addRow(d, 'QC', 'QC02', 'Spreader', 'Twistlock Sensor Fault', 40 + i * 5, 'Proximity sensor signal intermittent'));
             [2, 9, 17, 24].forEach((d, i) => addRow(d, 'RTG', 'RTG03', 'Trolley', 'Trolley Encoder Fault', 55 + i * 5, 'Encoder coupling slippage detected'));
             [3, 11, 19].forEach((d, i) => addRow(d, 'QC', 'QC05', 'Hoist', 'Hoist Brake Wear', 75 + i * 10, 'Brake lining clearance out of spec'));
 
-            // 2. Condition 1 Only (Same crane >= 3 in 4W, none in last 2W)
+            // 2. Condition 1 Only
             [16, 20, 25].forEach((d, i) => addRow(d, 'RTG', 'RTG07', 'Power', 'Generator Voltage Drop', 60 + i * 8, 'AVR voltage fluctuation alarm'));
 
-            // 3. Condition 2 Only (Same crane >= 3 in 8W & >= 1 in 2W, but < 3 in 4W)
+            // 3. Condition 2 Only
             [4, 34, 49].forEach((d, i) => addRow(d, 'QC', 'QC01', 'Boom', 'Boom Limit Switch', 35 + i * 5, 'Limit switch arm misalignment'));
             [7, 32, 44, 52].forEach((d, i) => addRow(d, 'RTG', 'RTG05', 'Gantry', 'Gantry Skew Alarm', 50 + i * 5, 'Laser skew sensor recalibration required'));
             [10, 38, 50].forEach((d, i) => addRow(d, 'QC', 'QC06', 'Spreader', 'Flipper Arm Jam', 45 + i * 5, 'Hydraulic actuator seal wear'));
 
-            // 4. Condition 3: Multi-Crane Widespread Outbreaks (Last 4W across 3+ cranes)
+            // 4. Condition 3: Multi-Crane Widespread Outbreaks
             [['RTG','RTG01',1], ['RTG','RTG02',3], ['RTG','RTG04',6], ['RTG','RTG06',10], ['RTG','RTG08',14], ['QC','QC04',19], ['RTG','RTG01',22]].forEach(([g, c, d]) => {
                 addRow(d, g, c, 'Control', 'PLC Comm Timeout', 25, 'Wireless AP handoff packet loss');
             });
@@ -939,28 +1144,37 @@
                 addRow(d, g, c, 'Drive', 'Inverter Overheat', 50, 'Cooling fan filter clogged');
             });
 
-            // 5. Background normal operational failures (~205 rows across 10 weeks)
+            // 5. Rich multi-Cat3 records per Cat2 for Top Priority & Cat2->Cat3 Top 5 exploration
             const fleet = [
                 ['QC','QC01'], ['QC','QC02'], ['QC','QC03'], ['QC','QC04'], ['QC','QC05'], ['QC','QC06'], ['QC','QC07'], ['QC','QC08'],
                 ['RTG','RTG01'], ['RTG','RTG02'], ['RTG','RTG03'], ['RTG','RTG04'], ['RTG','RTG05'], ['RTG','RTG06'], ['RTG','RTG07'], ['RTG','RTG08']
             ];
             const normalTypes = [
-                ['Lighting', 'Floodlight Failure'], ['HVAC', 'Cabin AC Fault'], ['Power', 'Cable Reel Tension'],
-                ['Gantry', 'Rail Clamp Fault'], ['Trolley', 'Festoon Roller Wear'], ['Spreader', 'Twinlift Sensor'],
-                ['Hoist', 'Wire Rope Guide'], ['Control', 'Joystick Switch Wear'], ['Hydraulic', 'Oil Temp Sensor'],
-                ['Drive', 'Motor Bearing Noise']
+                ['Spreader', 'Twistlock Sensor Fault'], ['Spreader', 'Flipper Arm Jam'], ['Spreader', 'Twinlift Sensor'],
+                ['Spreader', 'Telescopic Position'], ['Spreader', 'Landing Pin Switch'], ['Spreader', 'Spreader Cable Reel'],
+                ['Control', 'PLC Comm Timeout'], ['Control', 'Joystick Switch Wear'], ['Control', 'HMI Freeze'],
+                ['Control', 'IO Module Fault'], ['Control', 'Emergency Stop Relay'], ['Control', 'Encoder Feedback Loss'],
+                ['Hydraulic', 'Hydraulic Hose Leak'], ['Hydraulic', 'Oil Temp Sensor'], ['Hydraulic', 'Pump Pressure Drop'],
+                ['Hydraulic', 'Solenoid Valve Stick'], ['Hydraulic', 'Filter Clogged Alarm'], ['Hydraulic', 'Cylinder Seal Wear'],
+                ['Trolley', 'Trolley Encoder Fault'], ['Trolley', 'Festoon Roller Wear'], ['Trolley', 'Trolley Wheel Wear'],
+                ['Trolley', 'Trolley Brake Fault'], ['Trolley', 'Anti-Sway Sensor'],
+                ['Hoist', 'Hoist Brake Wear'], ['Hoist', 'Wire Rope Guide'], ['Hoist', 'Load Cell Drift'],
+                ['Power', 'Cable Reel Tension'], ['Power', 'Generator Voltage Drop'],
+                ['Gantry', 'Rail Clamp Fault'], ['Gantry', 'Gantry Skew Alarm'],
+                ['Drive', 'Inverter Overheat'], ['Drive', 'Motor Bearing Noise']
             ];
 
-            for (let i = 0; i < 205; i++) {
+            for (let i = 0; i < 230; i++) {
                 const [grp, crn] = fleet[(i * 5 + 3) % fleet.length];
-                const [cat, sub] = normalTypes[(i * 7 + 1) % normalTypes.length];
+                const weightedIdx = (i % 3 === 0) ? (i % 12) : ((i * 7 + 1) % normalTypes.length);
+                const [cat, sub] = normalTypes[weightedIdx];
                 const daysAgo = 15 + ((i * 13) % 55);
                 addRow(daysAgo, grp, crn, cat, sub, 20 + (i % 6) * 10, 'Routine maintenance replacement');
             }
 
             document.getElementById('buSelect').value = '';
             onDataLoaded(rows.join('\n'), 'Sample_Crane_Failures_10W.csv (Synthetic)');
-            showToast(`Sample data loaded (${rows.length - 1} rows). Click a summary card to filter.`, 'success');
+            showToast(`Sample data loaded (${rows.length - 1} rows).`, 'success');
         }
 
         function onDataLoaded(csvText, loadedFileName) {
@@ -970,6 +1184,7 @@
             document.getElementById('detailsSection').classList.add('hidden');
 
             activeConditionFilter = 'ALL';
+            initializePriorityTab();
             initializePivotConfig();
             initializeMainPageFields();
             runHighFreqAnalysis();
@@ -1023,7 +1238,477 @@
         }
 
         // ==========================================
-        // 5. MAIN PAGE: Auto-Detection & High-Frequency Engine
+        // 4.5. TOP PRIORITY TAB (Cat3 Top N Pie + Cat2 Pie -> Cat3 Top 5)
+        // ==========================================
+        function findBestField(exactList, regexFallback) {
+            for (const candidate of exactList) {
+                const match = currentFields.find(f => f.toLowerCase() === candidate.toLowerCase());
+                if (match) return match;
+            }
+            if (regexFallback) {
+                const match = currentFields.find(f => regexFallback.test(f));
+                if (match) return match;
+            }
+            return '';
+        }
+
+        function togglePriorityColumnSettings() {
+            const hidden = document.getElementById('priorityColumnPanel').classList.toggle('hidden');
+            document.getElementById('priorityColSettingsToggle').setAttribute('aria-expanded', !hidden);
+        }
+
+        function initializePriorityTab() {
+            if (currentDataRows.length === 0) {
+                document.getElementById('priorityEmptyState').classList.remove('hidden');
+                document.getElementById('priorityDashboardContent').classList.add('hidden');
+                return;
+            }
+
+            document.getElementById('priorityEmptyState').classList.add('hidden');
+            document.getElementById('priorityDashboardContent').classList.remove('hidden');
+
+            const colIds = ['prioColEqGroup', 'prioColEqId', 'prioColWeek', 'prioColCat2', 'prioColCat3'];
+            colIds.forEach(id => {
+                const sel = document.getElementById(id);
+                sel.innerHTML = '<option value="">-- None --</option>';
+                currentFields.forEach(f => sel.appendChild(new Option(f, f)));
+            });
+
+            const eqGroupField = findBestField(['EQ.Group', 'Eq.Group', 'EQ Group', 'eq.group'], /group/i);
+            const eqIdField = findBestField(['Eq.ID', 'EQ.ID', 'EQ ID', 'eq.id'], /eq\.?id|crane/i);
+            const weekField = findBestField(['Week', 'WeekNo', 'WW', '주차', '주치'], /week|주차|주치|^ww$/i);
+            const cat2Field = findBestField(['Cat(Lv2)', 'Cat2', 'Cat 2', 'cat(lv2)'], /lv2|cat\s*2/i);
+            const cat3Field = findBestField(['Sub-cat(Lv3)', 'Cat(Lv3)', 'Cat3', 'Sub-cat', 'sub-cat(lv3)'], /lv3|cat\s*3|sub-?cat/i);
+
+            setSelectValue('prioColEqGroup', eqGroupField);
+            setSelectValue('prioColEqId', eqIdField);
+            setSelectValue('prioColWeek', weekField);
+            setSelectValue('prioColCat2', cat2Field);
+            setSelectValue('prioColCat3', cat3Field);
+
+            priorityState.selectedCat2 = '';
+            rebuildPriorityFilters();
+        }
+
+        function getPriorityColumnName(key) {
+            const map = {
+                eqGroup: 'prioColEqGroup',
+                eqId: 'prioColEqId',
+                week: 'prioColWeek',
+                cat2: 'prioColCat2',
+                cat3: 'prioColCat3'
+            };
+            const el = document.getElementById(map[key]);
+            return el ? el.value : '';
+        }
+
+        function normalizeCellVal(row, fieldName) {
+            const v = row[fieldName];
+            return (v !== undefined && v !== null && String(v).trim() !== '') ? String(v).trim() : '(Empty)';
+        }
+
+        function rebuildPriorityFilters() {
+            ['eqGroup', 'eqId', 'week'].forEach(key => {
+                const field = getPriorityColumnName(key);
+                const container = document.getElementById(`prioList_${key}`);
+                const counter = document.getElementById(`prioFilterCounter_${key}`);
+                const searchInput = document.getElementById(`prioSearch_${key}`);
+                if (searchInput) searchInput.value = '';
+
+                if (!field || currentDataRows.length === 0) {
+                    container.innerHTML = '<p>Column not selected.</p>';
+                    if (counter) counter.innerText = '0/0';
+                    return;
+                }
+
+                const uniqueSet = new Set();
+                currentDataRows.forEach(r => uniqueSet.add(normalizeCellVal(r, field)));
+                const sorted = [...uniqueSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+                container.innerHTML = '';
+                sorted.forEach(val => {
+                    const label = document.createElement('label');
+                    label.className = 'filter-item';
+                    label.setAttribute('data-val', val.toLowerCase());
+                    label.innerHTML = `<input type="checkbox" value="${esc(val)}" checked onchange="onPriorityFilterChange('${key}')"><span>${esc(val)}</span>`;
+                    container.appendChild(label);
+                });
+                updatePriorityFilterCounter(key);
+            });
+
+            runPriorityAnalysis();
+        }
+
+        function updatePriorityFilterCounter(key) {
+            const container = document.getElementById(`prioList_${key}`);
+            const counter = document.getElementById(`prioFilterCounter_${key}`);
+            if (!container || !counter) return;
+            const total = container.querySelectorAll('input[type="checkbox"]').length;
+            const checked = container.querySelectorAll('input[type="checkbox"]:checked').length;
+            counter.innerText = `${checked}/${total}`;
+        }
+
+        function onPriorityFilterChange(key) {
+            updatePriorityFilterCounter(key);
+            runPriorityAnalysis();
+        }
+
+        function toggleAllPriorityFilter(key, check) {
+            const container = document.getElementById(`prioList_${key}`);
+            if (!container) return;
+            container.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = check);
+            updatePriorityFilterCounter(key);
+            runPriorityAnalysis();
+        }
+
+        function searchPriorityFilter(key) {
+            const term = (document.getElementById(`prioSearch_${key}`).value || '').toLowerCase().trim();
+            const items = document.getElementById(`prioList_${key}`).querySelectorAll('.filter-item');
+            items.forEach(item => {
+                const v = item.getAttribute('data-val') || '';
+                item.classList.toggle('hidden', term && !v.includes(term));
+            });
+        }
+
+        function resetAllPriorityFilters() {
+            ['eqGroup', 'eqId', 'week'].forEach(key => {
+                const searchInput = document.getElementById(`prioSearch_${key}`);
+                if (searchInput) searchInput.value = '';
+                searchPriorityFilter(key);
+                const container = document.getElementById(`prioList_${key}`);
+                if (container) container.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = true);
+                updatePriorityFilterCounter(key);
+            });
+            runPriorityAnalysis();
+        }
+
+        function ptip(text) {
+            priorityTips.push(text);
+            return `data-ptip="${priorityTips.length - 1}"`;
+        }
+
+        function groupRowsByField(rows, fieldName) {
+            const map = new Map();
+            rows.forEach(r => {
+                const key = normalizeCellVal(r, fieldName);
+                if (!map.has(key)) map.set(key, []);
+                map.get(key).push(r);
+            });
+            return [...map.entries()]
+                .map(([name, groupRows]) => ({ name, count: groupRows.length, rows: groupRows }))
+                .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, undefined, { numeric: true }));
+        }
+
+        function buildPieChartSVG(items, total, clickFnName, selectedName = '', extraTipFn = null) {
+            const cx = 120, cy = 120, r = 102;
+            if (!items || items.length === 0 || total <= 0) {
+                return '<svg class="pie-svg" viewBox="0 0 240 240"><circle cx="120" cy="120" r="102" fill="#eef1f5"/></svg>';
+            }
+
+            let angle = -Math.PI / 2;
+            const paths = [];
+            const labels = [];
+
+            items.forEach((it, idx) => {
+                const color = PIE_COLORS[idx % PIE_COLORS.length];
+                const ratio = it.count / total;
+                const pct = ratio * 100;
+                const isSelected = selectedName && it.name === selectedName;
+                const tipStr = extraTipFn
+                    ? extraTipFn(it, pct, idx)
+                    : `${idx + 1}. ${it.name}\n${it.count.toLocaleString()} failures (${pct.toFixed(1)}%)`;
+
+                if (items.length === 1 || ratio >= 0.9999) {
+                    paths.push(`<circle class="pie-slice" cx="${cx}" cy="${cy}" r="${r}" fill="${color}" stroke="#ffffff" stroke-width="2" onclick="${clickFnName}(${idx})" ${ptip(tipStr)}/>`);
+                    labels.push(`<text class="pie-label" x="${cx}" y="${cy}">100.0%</text>`);
+                    return;
+                }
+
+                const startAngle = angle;
+                const endAngle = angle + ratio * Math.PI * 2;
+                const midAngle = (startAngle + endAngle) / 2;
+                angle = endAngle;
+
+                const offset = isSelected ? 7 : 0;
+                const ox = Math.cos(midAngle) * offset;
+                const oy = Math.sin(midAngle) * offset;
+
+                const x1 = cx + Math.cos(startAngle) * r;
+                const y1 = cy + Math.sin(startAngle) * r;
+                const x2 = cx + Math.cos(endAngle) * r;
+                const y2 = cy + Math.sin(endAngle) * r;
+                const largeArc = ratio > 0.5 ? 1 : 0;
+                const d = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+
+                const strokeColor = isSelected ? '#191f28' : '#ffffff';
+                const strokeWidth = isSelected ? '2.5' : '1.8';
+                paths.push(`<path class="pie-slice" d="${d}" fill="${color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" transform="translate(${ox.toFixed(2)}, ${oy.toFixed(2)})" onclick="${clickFnName}(${idx})" ${ptip(tipStr)}/>`);
+
+                if (pct >= 5.5) {
+                    const lx = cx + ox + Math.cos(midAngle) * r * 0.64;
+                    const ly = cy + oy + Math.sin(midAngle) * r * 0.64;
+                    labels.push(`<text class="pie-label" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${pct.toFixed(1)}%</text>`);
+                }
+            });
+
+            return `<svg class="pie-svg" viewBox="0 0 240 240" role="img">${paths.join('')}${labels.join('')}</svg>`;
+        }
+
+        function runPriorityAnalysis() {
+            priorityTips = [];
+            hideTooltip();
+
+            if (currentDataRows.length === 0) return;
+
+            let filtered = currentDataRows;
+            ['eqGroup', 'eqId', 'week'].forEach(key => {
+                const field = getPriorityColumnName(key);
+                if (!field) return;
+                const container = document.getElementById(`prioList_${key}`);
+                const checkedSet = new Set(
+                    Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value)
+                );
+                filtered = filtered.filter(r => checkedSet.has(normalizeCellVal(r, field)));
+            });
+
+            priorityState.filteredRows = filtered;
+
+            const cat2Field = getPriorityColumnName('cat2');
+            const cat3Field = getPriorityColumnName('cat3');
+            const topN = parseInt(document.getElementById('priorityTopNSelect').value, 10) || 5;
+
+            document.getElementById('prioritySummaryMeta').innerText =
+                `${filtered.length.toLocaleString()} / ${currentDataRows.length.toLocaleString()} rows matched`;
+
+            // 1. Cat3 Top Priority Pie Chart (Top N sum = 100%)
+            const cat3Container = document.getElementById('priorityCat3PieContainer');
+            if (!cat3Field) {
+                cat3Container.innerHTML = '<div class="empty"><p>Select a Cat3 column in Column settings.</p></div>';
+                document.getElementById('priorityTopNBadge').innerText = `Top ${topN}`;
+                document.getElementById('priorityTopNCoverage').innerText = '';
+            } else if (filtered.length === 0) {
+                cat3Container.innerHTML = '<div class="empty"><h2>No data matches the selected filters</h2><p>Adjust EQ Group, EQ ID, or Week filters.</p></div>';
+                document.getElementById('priorityTopNBadge').innerText = `Top ${topN} · 0 failures`;
+                document.getElementById('priorityTopNCoverage').innerText = '';
+                priorityState.topCat3List = [];
+            } else {
+                const allCat3 = groupRowsByField(filtered, cat3Field);
+                const topCat3 = allCat3.slice(0, topN);
+                const topNSum = topCat3.reduce((acc, it) => acc + it.count, 0);
+                const coveragePct = (topNSum / filtered.length) * 100;
+                priorityState.topCat3List = topCat3;
+
+                document.getElementById('priorityTopNBadge').innerText =
+                    `Top ${topCat3.length} · ${topNSum.toLocaleString()} failures (100%)`;
+                document.getElementById('priorityTopNCoverage').innerText =
+                    `Covers ${coveragePct.toFixed(1)}% of ${filtered.length.toLocaleString()} filtered failures (${allCat3.length} Cat3 types total)`;
+
+                const svg = buildPieChartSVG(topCat3, topNSum, 'openPriorityCat3Details', '', (it, pct, idx) => {
+                    const allPct = (it.count / filtered.length) * 100;
+                    return `#${idx + 1} ${it.name}\n${it.count.toLocaleString()} failures\nShare of Top ${topCat3.length}: ${pct.toFixed(1)}%\nShare of all filtered: ${allPct.toFixed(1)}%\nClick to view records`;
+                });
+
+                const listHtml = topCat3.map((it, idx) => {
+                    const pct = (it.count / topNSum) * 100;
+                    const allPct = (it.count / filtered.length) * 100;
+                    const color = PIE_COLORS[idx % PIE_COLORS.length];
+                    return `
+                        <button type="button" class="pie-item" onclick="openPriorityCat3Details(${idx})" ${ptip(`#${idx + 1} ${it.name}\n${it.count.toLocaleString()} failures (${pct.toFixed(1)}% of Top ${topCat3.length})\nClick to view records`)}>
+                            <span class="pie-rank">${idx + 1}</span>
+                            <span class="pie-swatch" style="background:${color}"></span>
+                            <span class="pie-item-main">
+                                <span class="pie-item-name">${esc(it.name)}</span>
+                                <span class="pie-item-bar"><i style="width:${pct.toFixed(1)}%; background:${color}"></i></span>
+                            </span>
+                            <span class="pie-item-stats">
+                                <span class="pie-item-pct">${pct.toFixed(1)}%</span>
+                                <span class="pie-item-cnt">${it.count.toLocaleString()}건 · 전체 ${allPct.toFixed(1)}%</span>
+                            </span>
+                        </button>`;
+                }).join('');
+
+                cat3Container.innerHTML = `
+                    <div class="pie-layout">
+                        <div class="pie-box">
+                            ${svg}
+                            <div class="pie-caption">Top ${topCat3.length} Total: <strong>${topNSum.toLocaleString()}</strong> (100%)</div>
+                        </div>
+                        <div class="pie-list">${listHtml}</div>
+                    </div>`;
+            }
+
+            // 2. Cat2 Pie Chart & Drill-down to Cat3 Top 5
+            const cat2Container = document.getElementById('priorityCat2PieContainer');
+            if (!cat2Field) {
+                cat2Container.innerHTML = '<div class="empty"><p>Select a Cat2 column in Column settings.</p></div>';
+                document.getElementById('priorityCat2Badge').innerText = '0 failures';
+                priorityState.cat2List = [];
+                priorityState.selectedCat2 = '';
+                renderPriorityCat2Drilldown();
+                return;
+            }
+
+            if (filtered.length === 0) {
+                cat2Container.innerHTML = '<div class="empty"><h2>No matching data</h2><p>Adjust filters to display Cat2 distribution.</p></div>';
+                document.getElementById('priorityCat2Badge').innerText = '0 failures';
+                priorityState.cat2List = [];
+                priorityState.selectedCat2 = '';
+                renderPriorityCat2Drilldown();
+                return;
+            }
+
+            const cat2List = groupRowsByField(filtered, cat2Field);
+            priorityState.cat2List = cat2List;
+            if (!cat2List.some(c => c.name === priorityState.selectedCat2)) {
+                priorityState.selectedCat2 = cat2List[0].name;
+            }
+
+            document.getElementById('priorityCat2Badge').innerText =
+                `${filtered.length.toLocaleString()} failures · ${cat2List.length} types`;
+
+            renderPriorityCat2Section();
+            renderPriorityCat2Drilldown();
+        }
+
+        function renderPriorityCat2Section() {
+            const cat2Container = document.getElementById('priorityCat2PieContainer');
+            const cat2List = priorityState.cat2List;
+            const total = priorityState.filteredRows.length;
+            if (!cat2List || cat2List.length === 0 || total === 0) return;
+
+            const svg = buildPieChartSVG(cat2List, total, 'selectPriorityCat2', priorityState.selectedCat2, (it, pct, idx) =>
+                `${idx + 1}. ${it.name}\n${it.count.toLocaleString()} failures (${pct.toFixed(1)}%)\nClick to view Top 5 Cat3`
+            );
+
+            const listHtml = cat2List.map((it, idx) => {
+                const pct = (it.count / total) * 100;
+                const color = PIE_COLORS[idx % PIE_COLORS.length];
+                const activeCls = it.name === priorityState.selectedCat2 ? ' active' : '';
+                return `
+                    <button type="button" class="pie-item${activeCls}" onclick="selectPriorityCat2(${idx})" ${ptip(`${it.name}: ${it.count.toLocaleString()} failures (${pct.toFixed(1)}%)\nClick to show Top 5 Cat3`)}>
+                        <span class="pie-rank">${idx + 1}</span>
+                        <span class="pie-swatch" style="background:${color}"></span>
+                        <span class="pie-item-main">
+                            <span class="pie-item-name">${esc(it.name)}</span>
+                            <span class="pie-item-bar"><i style="width:${pct.toFixed(1)}%; background:${color}"></i></span>
+                        </span>
+                        <span class="pie-item-stats">
+                            <span class="pie-item-pct">${pct.toFixed(1)}%</span>
+                            <span class="pie-item-cnt">${it.count.toLocaleString()}건</span>
+                        </span>
+                    </button>`;
+            }).join('');
+
+            cat2Container.innerHTML = `
+                <div class="pie-layout-compact">
+                    <div class="pie-box">
+                        ${svg}
+                        <div class="pie-caption">Filtered Total: <strong>${total.toLocaleString()}</strong> (100%)</div>
+                    </div>
+                    <div class="pie-list pie-list-scroll">${listHtml}</div>
+                </div>`;
+        }
+
+        function selectPriorityCat2(idx) {
+            const item = priorityState.cat2List[idx];
+            if (!item) return;
+            priorityState.selectedCat2 = item.name;
+            renderPriorityCat2Section();
+            renderPriorityCat2Drilldown();
+        }
+
+        function renderPriorityCat2Drilldown() {
+            const container = document.getElementById('priorityCat2DrillContainer');
+            const badge = document.getElementById('prioritySelectedCat2Badge');
+            const viewAllBtn = document.getElementById('viewSelectedCat2Btn');
+            const cat3Field = getPriorityColumnName('cat3');
+
+            const selectedItem = priorityState.cat2List.find(c => c.name === priorityState.selectedCat2);
+            if (!selectedItem || !cat3Field) {
+                badge.innerText = 'Select a Cat2';
+                viewAllBtn.classList.add('hidden');
+                container.innerHTML = '<div class="empty"><p>Click any Cat2 value on the left chart to view its Top 5 Cat3 breakdown.</p></div>';
+                priorityState.drillCat3List = [];
+                priorityState.selectedCat2Rows = [];
+                return;
+            }
+
+            priorityState.selectedCat2Rows = selectedItem.rows;
+            const allDrillCat3 = groupRowsByField(selectedItem.rows, cat3Field);
+            const top5 = allDrillCat3.slice(0, 5);
+            const top5Sum = top5.reduce((acc, it) => acc + it.count, 0);
+            priorityState.drillCat3List = top5;
+
+            badge.innerText = `${selectedItem.name} · ${selectedItem.count.toLocaleString()}건`;
+            viewAllBtn.innerText = `View all ${selectedItem.count.toLocaleString()}`;
+            viewAllBtn.classList.remove('hidden');
+
+            const svg = buildPieChartSVG(top5, top5Sum, 'openPriorityDrillCat3Details', '', (it, pct, idx) => {
+                const cat2Pct = (it.count / selectedItem.count) * 100;
+                return `#${idx + 1} ${it.name}\n${it.count.toLocaleString()} failures\nShare of Top ${top5.length}: ${pct.toFixed(1)}%\nShare of ${selectedItem.name}: ${cat2Pct.toFixed(1)}%\nClick to view records`;
+            });
+
+            const listHtml = top5.map((it, idx) => {
+                const pct = (it.count / top5Sum) * 100;
+                const cat2Pct = (it.count / selectedItem.count) * 100;
+                const color = PIE_COLORS[idx % PIE_COLORS.length];
+                return `
+                    <button type="button" class="pie-item" onclick="openPriorityDrillCat3Details(${idx})" ${ptip(`#${idx + 1} ${it.name}\n${it.count.toLocaleString()} failures (${pct.toFixed(1)}% of Top ${top5.length})\nClick to view records`)}>
+                        <span class="pie-rank">${idx + 1}</span>
+                        <span class="pie-swatch" style="background:${color}"></span>
+                        <span class="pie-item-main">
+                            <span class="pie-item-name">${esc(it.name)}</span>
+                            <span class="pie-item-bar"><i style="width:${pct.toFixed(1)}%; background:${color}"></i></span>
+                        </span>
+                        <span class="pie-item-stats">
+                            <span class="pie-item-pct">${pct.toFixed(1)}%</span>
+                            <span class="pie-item-cnt">${it.count.toLocaleString()}건 · Cat2내 ${cat2Pct.toFixed(1)}%</span>
+                        </span>
+                    </button>`;
+            }).join('');
+
+            container.innerHTML = `
+                <div class="pie-layout-compact">
+                    <div class="pie-box">
+                        ${svg}
+                        <div class="pie-caption">Top ${top5.length} of ${allDrillCat3.length}: <strong>${top5Sum.toLocaleString()}</strong> (100%)</div>
+                    </div>
+                    <div class="pie-list">${listHtml}</div>
+                </div>`;
+        }
+
+        function openPriorityCat3Details(idx) {
+            const item = priorityState.topCat3List[idx];
+            if (!item || !item.rows.length) return;
+            currentDetailRows = [...item.rows];
+            document.getElementById('detailsTitle').innerText =
+                `Top Priority #${idx + 1} · ${item.name} (${currentDetailRows.length.toLocaleString()} records)`;
+            currentSortAsc = false;
+            showDetailDrawer();
+        }
+
+        function openPriorityDrillCat3Details(idx) {
+            const item = priorityState.drillCat3List[idx];
+            if (!item || !item.rows.length) return;
+            currentDetailRows = [...item.rows];
+            document.getElementById('detailsTitle').innerText =
+                `${priorityState.selectedCat2} · #${idx + 1} ${item.name} (${currentDetailRows.length.toLocaleString()} records)`;
+            currentSortAsc = false;
+            showDetailDrawer();
+        }
+
+        function openSelectedCat2Records() {
+            const rows = priorityState.selectedCat2Rows;
+            if (!rows || !rows.length) return;
+            currentDetailRows = [...rows];
+            document.getElementById('detailsTitle').innerText =
+                `Cat2: ${priorityState.selectedCat2} (${currentDetailRows.length.toLocaleString()} records)`;
+            currentSortAsc = false;
+            showDetailDrawer();
+        }
+
+        // ==========================================
+        // 5. MAIN PAGE (ALERTS): Auto-Detection & High-Frequency Engine
         // ==========================================
         function resolveFieldName(targetName) {
             if (!targetName) return targetName;
@@ -1036,16 +1721,13 @@
             const craneSel = document.getElementById('mainCraneField');
             const failSel = document.getElementById('mainFailureField');
 
-            // Keep Date column locked to "Eq.ID"
             if (dateInput) dateInput.value = 'Eq.ID';
 
-            // Populate Crane / equipment column and Failure type column with ONLY the 4 exact options
             [craneSel, failSel].forEach(sel => {
                 sel.innerHTML = '';
                 ALLOWED_ALERT_FIELDS.forEach(opt => sel.appendChild(new Option(opt, opt)));
             });
 
-            // Default Crane column to eq.id and Failure type column to sub-cat(lv3)
             craneSel.value = 'eq.id';
             failSel.value = 'sub-cat(lv3)';
         }
@@ -1176,7 +1858,6 @@
                 if (!r.in8W) return;
                 const curVal = useDateMode ? r.time.ms : r.time.index;
 
-                // Per (Crane + Failure) for Condition 1 & 2
                 const pairKey = `${r.crane}|||${r.failure}`;
                 if (!pairMap[pairKey]) {
                     pairMap[pairKey] = {
@@ -1195,7 +1876,6 @@
                 if (curVal > pm.latestVal) { pm.latestVal = curVal; pm.latestLabel = r.time.label; }
                 if (r.weekBucket >= 0 && r.weekBucket < 8) pm.weekCounts[7 - r.weekBucket]++;
 
-                // Per (Failure) for Condition 3
                 if (!fleetMap[r.failure]) {
                     fleetMap[r.failure] = {
                         failure: r.failure,
@@ -1284,7 +1964,6 @@
             cond2List.sort((a, b) => b.c8 - a.c8 || b.c2 - a.c2);
             cond3List.sort((a, b) => b.affectedCranesCount - a.affectedCranesCount || b.displayCount - a.displayCount);
 
-            // Deduplicated raw failure records per KPI card so All Alerts >= every condition & every item
             const cond1RowSet = new Set();
             cond1List.forEach(item => item.rows4W.forEach(r => cond1RowSet.add(r)));
 
@@ -1336,13 +2015,11 @@
             document.getElementById('kpiOverlapInfo').innerText = overlapCount > 0 ? ` · ${overlapCount} Cond 1&2 overlaps merged` : '';
             document.getElementById('detectedPeriodInfo').innerText = `${currentDataRows.length.toLocaleString()} rows analyzed`;
 
-            // Main KPI numbers = deduplicated failure records (always >= any single alert count)
             document.getElementById('kpiAllCount').innerText = uniqueRowsAll.length.toLocaleString();
             document.getElementById('kpiCond1Count').innerText = uniqueRowsCond1.length.toLocaleString();
             document.getElementById('kpiCond2Count').innerText = uniqueRowsCond2.length.toLocaleString();
             document.getElementById('kpiCond3Count').innerText = uniqueRowsCond3.length.toLocaleString();
 
-            // Sub-labels = alert group / failure type counts
             document.getElementById('kpiAllAlertsSub').innerText = `${allAlerts.length} unique alerts`;
             document.getElementById('kpiCond1AlertsSub').innerText = `${cond1List.length} alert${cond1List.length === 1 ? '' : 's'}`;
             document.getElementById('kpiCond2AlertsSub').innerText = `${cond2List.length} alert${cond2List.length === 1 ? '' : 's'}`;
@@ -1638,10 +2315,14 @@
         }
 
         document.addEventListener('mousemove', (e) => {
-            const target = e.target.closest ? e.target.closest('[data-tip]') : null;
+            const target = e.target.closest ? e.target.closest('[data-tip], [data-ptip]') : null;
             if (!target) return hideTooltip();
+            const text = target.dataset.ptip !== undefined
+                ? priorityTips[target.dataset.ptip]
+                : chartTips[target.dataset.tip];
+            if (!text) return hideTooltip();
             const box = document.getElementById('tooltip');
-            box.textContent = chartTips[target.dataset.tip];
+            box.textContent = text;
             box.classList.remove('hidden');
             const x = Math.min(e.clientX + 14, window.innerWidth - box.offsetWidth - 8);
             const y = e.clientY + 16 + box.offsetHeight > window.innerHeight ? e.clientY - box.offsetHeight - 12 : e.clientY + 16;
@@ -1790,7 +2471,7 @@
 
         function setSelectValue(id, val) {
             const el = document.getElementById(id);
-            if ([...el.options].some(o => o.value === val)) el.value = val;
+            if (el && [...el.options].some(o => o.value === val)) el.value = val;
         }
 
         function updateFilterCheckboxes(filterNum) {
