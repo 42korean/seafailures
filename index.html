@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Rev17_1 -->
-    <title>Crane Failure History Analyzer Rev17_1</title>
+    <!-- Rev17_2 -->
+    <title>Crane Failure History Analyzer Rev17_2</title>
     <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
     <script src="data/backup_data.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -15,7 +15,7 @@
             --text: #191f28; --text-2: #4e5968; --text-3: #6b7684;
             --blue: #2272eb; --blue-hover: #1b64da; --blue-soft: #ebf3fe;
             --c1: #e5484d; --c2: #f08c00; --c3: #7c5cfc;
-            --r1: #1651b0; --r2: #3b82f0; --r3: #7aaef5;
+            --r1: #1651b0; --r2: #3b82f0; --r3: #7aaef5; --r4: #b8d3fa;
             --good: #0f8a5f; --bad: #d92d36;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -170,7 +170,7 @@
 
         .heat-wrap { overflow-x: auto; }
         .heat { min-width: 820px; }
-        .heat .chart-row { grid-template-columns: minmax(210px, 270px) repeat(8, minmax(48px, 1fr)) 54px; gap: 3px; padding: 3px 10px; border-bottom: 0; }
+        .heat .chart-row { grid-template-columns: minmax(210px, 270px) repeat(var(--heat-cols, 8), minmax(48px, 1fr)) 54px; gap: 3px; padding: 3px 10px; border-bottom: 0; }
         .heat .row-name { padding-right: 14px; }
         .heat .colhead { padding-bottom: 8px; text-align: center; }
         .cell { height: 44px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; background: #f4f5f7; }
@@ -330,7 +330,7 @@
         <aside class="side">
             <div class="brand">
                 <strong>Crane Failure</strong>
-                <span>History Analyzer · Rev17_1</span>
+                <span>History Analyzer · Rev17_2</span>
             </div>
             <nav>
                 <button id="tabBtnPriority" class="nav-item active" onclick="switchTab('priority')">
@@ -531,13 +531,20 @@
                             <label for="cond3PeriodSelect">Condition 3: window</label>
                             <select id="cond3PeriodSelect" onchange="runHighFreqAnalysis()">
                                 <option value="2">Last 2 weeks</option>
+                                <option value="3">Last 3 weeks</option>
                                 <option value="4" selected>Last 4 weeks</option>
+                                <option value="5">Last 5 weeks</option>
+                                <option value="6">Last 6 weeks</option>
+                                <option value="7">Last 7 weeks</option>
                                 <option value="8">Last 8 weeks</option>
+                                <option value="9">Last 9 weeks</option>
+                                <option value="10">Last 10 weeks</option>
                             </select>
                         </div>
                         <div class="field">
                             <label for="cond3MinCranes">Condition 3: minimum cranes</label>
                             <select id="cond3MinCranes" onchange="runHighFreqAnalysis()">
+                                <option value="1">1+ crane</option>
                                 <option value="2">2+ cranes</option>
                                 <option value="3" selected>3+ cranes</option>
                                 <option value="4">4+ cranes</option>
@@ -1848,6 +1855,8 @@
                 if (v > maxVal) { maxVal = v; maxLabel = r.time.label; }
             });
 
+            const maxLookbackWeeks = Math.max(8, cond3Weeks);
+
             validRows.forEach(r => {
                 if (useDateMode) {
                     const diffDays = Math.round((maxVal - r.time.ms) / 86400000);
@@ -1855,12 +1864,16 @@
                     r.in2W = diffDays >= 0 && diffDays < 14;
                     r.in4W = diffDays >= 0 && diffDays < 28;
                     r.in8W = diffDays >= 0 && diffDays < 56;
+                    r.inCond3W = diffDays >= 0 && diffDays < cond3Weeks * 7;
+                    r.inMaxW = diffDays >= 0 && diffDays < maxLookbackWeeks * 7;
                 } else {
                     const diffWks = maxVal - r.time.index;
                     r.weekBucket = diffWks;
                     r.in2W = diffWks >= 0 && diffWks < 2;
                     r.in4W = diffWks >= 0 && diffWks < 4;
                     r.in8W = diffWks >= 0 && diffWks < 8;
+                    r.inCond3W = diffWks >= 0 && diffWks < cond3Weeks;
+                    r.inMaxW = diffWks >= 0 && diffWks < maxLookbackWeeks;
                 }
             });
 
@@ -1868,7 +1881,7 @@
             const fleetMap = {};
 
             validRows.forEach(r => {
-                if (!r.in8W) return;
+                if (!r.inMaxW) return;
                 const curVal = useDateMode ? r.time.ms : r.time.index;
 
                 const pairKey = `${r.crane}|||${r.failure}`;
@@ -1877,35 +1890,43 @@
                         crane: r.crane,
                         failure: r.failure,
                         rows2W: [], rows4W: [], rows8W: [],
+                        rowsWithBucket: [],
                         latestLabel: r.time.label,
                         latestVal: curVal,
-                        weekCounts: [0, 0, 0, 0, 0, 0, 0, 0]
+                        weekCounts: Array(maxLookbackWeeks).fill(0)
                     };
                 }
                 const pm = pairMap[pairKey];
-                pm.rows8W.push(r.raw);
+                pm.rowsWithBucket.push({ raw: r.raw, weekBucket: r.weekBucket });
+                if (r.in8W) pm.rows8W.push(r.raw);
                 if (r.in4W) pm.rows4W.push(r.raw);
                 if (r.in2W) pm.rows2W.push(r.raw);
                 if (curVal > pm.latestVal) { pm.latestVal = curVal; pm.latestLabel = r.time.label; }
-                if (r.weekBucket >= 0 && r.weekBucket < 8) pm.weekCounts[7 - r.weekBucket]++;
+                if (r.weekBucket >= 0 && r.weekBucket < maxLookbackWeeks) {
+                    pm.weekCounts[maxLookbackWeeks - 1 - r.weekBucket]++;
+                }
 
                 if (!fleetMap[r.failure]) {
                     fleetMap[r.failure] = {
                         failure: r.failure,
-                        cranes2W: new Set(), cranes4W: new Set(), cranes8W: new Set(),
-                        rows2W: [], rows4W: [], rows8W: [],
+                        cranes2W: new Set(), cranes4W: new Set(), cranes8W: new Set(), cranesCond3: new Set(),
+                        rows2W: [], rows4W: [], rows8W: [], rowsCond3: [],
+                        rowsWithBucket: [],
                         latestLabel: r.time.label,
                         latestVal: curVal,
-                        weekCounts: [0, 0, 0, 0, 0, 0, 0, 0]
+                        weekCounts: Array(maxLookbackWeeks).fill(0)
                     };
                 }
                 const fm = fleetMap[r.failure];
-                fm.rows8W.push(r.raw);
-                fm.cranes8W.add(r.crane);
+                fm.rowsWithBucket.push({ raw: r.raw, weekBucket: r.weekBucket });
+                if (r.in8W) { fm.rows8W.push(r.raw); fm.cranes8W.add(r.crane); }
                 if (r.in4W) { fm.rows4W.push(r.raw); fm.cranes4W.add(r.crane); }
                 if (r.in2W) { fm.rows2W.push(r.raw); fm.cranes2W.add(r.crane); }
+                if (r.inCond3W) { fm.rowsCond3.push(r.raw); fm.cranesCond3.add(r.crane); }
                 if (curVal > fm.latestVal) { fm.latestVal = curVal; fm.latestLabel = r.time.label; }
-                if (r.weekBucket >= 0 && r.weekBucket < 8) fm.weekCounts[7 - r.weekBucket]++;
+                if (r.weekBucket >= 0 && r.weekBucket < maxLookbackWeeks) {
+                    fm.weekCounts[maxLookbackWeeks - 1 - r.weekBucket]++;
+                }
             });
 
             const cond1List = [];
@@ -1932,6 +1953,7 @@
                         rows2W: item.rows2W,
                         rows4W: item.rows4W,
                         rows8W: item.rows8W,
+                        rowsWithBucket: item.rowsWithBucket,
                         rows: isCond2 ? item.rows8W : item.rows4W,
                         weekCounts: item.weekCounts
                     };
@@ -1943,13 +1965,14 @@
 
             const cond3List = [];
             Object.values(fleetMap).forEach(fm => {
-                const targetCranes = cond3Weeks === 2 ? fm.cranes2W : (cond3Weeks === 4 ? fm.cranes4W : fm.cranes8W);
-                const targetRows = cond3Weeks === 2 ? fm.rows2W : (cond3Weeks === 4 ? fm.rows4W : fm.rows8W);
+                const targetCranes = fm.cranesCond3;
+                const targetRows = fm.rowsCond3;
 
                 if (targetCranes.size >= cond3MinCranes && targetRows.length >= cond3MinCount) {
                     const cranesArr = [...targetCranes].sort();
+                    const craneUnit = cranesArr.length === 1 ? 'crane' : 'cranes';
                     cond3List.push({
-                        crane: `Fleet (${cranesArr.length} cranes: ${cranesArr.slice(0, 3).join(', ')}${cranesArr.length > 3 ? '...' : ''})`,
+                        crane: `Fleet (${cranesArr.length} ${craneUnit}: ${cranesArr.slice(0, 3).join(', ')}${cranesArr.length > 3 ? '...' : ''})`,
                         shortCrane: `Fleet (${cranesArr.length})`,
                         cranesList: cranesArr,
                         cranes2W: [...fm.cranes2W].sort(),
@@ -1961,11 +1984,14 @@
                         c4: fm.rows4W.length,
                         c8: fm.rows8W.length,
                         displayCount: targetRows.length,
+                        cond3Weeks,
                         isCond1: false, isCond2: false, isCond3: true,
                         latestLabel: fm.latestLabel,
                         rows2W: fm.rows2W,
                         rows4W: fm.rows4W,
                         rows8W: fm.rows8W,
+                        rowsCond3: fm.rowsCond3,
+                        rowsWithBucket: fm.rowsWithBucket,
                         rows: targetRows,
                         weekCounts: fm.weekCounts
                     });
@@ -1985,15 +2011,14 @@
 
             const cond3RowSet = new Set();
             cond3List.forEach(item => {
-                const target = cond3Weeks === 2 ? item.rows2W : (cond3Weeks === 4 ? item.rows4W : item.rows8W);
-                target.forEach(r => cond3RowSet.add(r));
+                (item.rowsCond3 || item.rows).forEach(r => cond3RowSet.add(r));
             });
 
             const allRowSet = new Set([...cond1RowSet, ...cond2RowSet, ...cond3RowSet]);
             const overlapCount = pairAlerts.filter(a => a.isCond1 && a.isCond2).length;
 
             const recentWeeksLabels = [];
-            for (let i = 7; i >= 0; i--) recentWeeksLabels.push(i === 0 ? 'Latest (W-0)' : `W-${i}`);
+            for (let i = maxLookbackWeeks - 1; i >= 0; i--) recentWeeksLabels.push(i === 0 ? 'Latest (W-0)' : `W-${i}`);
 
             analysisResult = {
                 refLabel: maxLabel,
@@ -2037,7 +2062,7 @@
             document.getElementById('kpiCond1AlertsSub').innerText = `${cond1List.length} alert${cond1List.length === 1 ? '' : 's'}`;
             document.getElementById('kpiCond2AlertsSub').innerText = `${cond2List.length} alert${cond2List.length === 1 ? '' : 's'}`;
             document.getElementById('kpiCond3AlertsSub').innerText = `${cond3List.length} failure type${cond3List.length === 1 ? '' : 's'}`;
-            document.getElementById('kpiCond3Sub').innerText = `${cond3MinCranes}+ cranes, ${cond3MinCount}+ failures in ${cond3Weeks} weeks`;
+            document.getElementById('kpiCond3Sub').innerText = `${cond3MinCranes}+ crane${cond3MinCranes === 1 ? '' : 's'}, ${cond3MinCount}+ failures in ${cond3Weeks} weeks`;
 
             const badge = document.getElementById('mainAlertBadgeCount');
             badge.innerText = uniqueRowsAll.length.toLocaleString();
@@ -2143,7 +2168,7 @@
         }
 
         function craneName(it) {
-            return it.isCond3 ? `${it.affectedCranesCount} cranes` : it.crane;
+            return it.isCond3 ? `${it.affectedCranesCount} crane${it.affectedCranesCount === 1 ? '' : 's'}` : it.crane;
         }
 
         function switchChartView(view) {
@@ -2163,7 +2188,14 @@
             if (!alertItem) return [];
             if (weeks === 2) return alertItem.rows2W || [];
             if (weeks === 4) return alertItem.rows4W || [];
-            return alertItem.rows8W || [];
+            if (weeks === 8) return alertItem.rows8W || [];
+            if (alertItem.isCond3 && weeks === alertItem.cond3Weeks && alertItem.rowsCond3) {
+                return alertItem.rowsCond3;
+            }
+            if (alertItem.rowsWithBucket) {
+                return alertItem.rowsWithBucket.filter(x => x.weekBucket >= 0 && x.weekBucket < weeks).map(x => x.raw);
+            }
+            return alertItem.rows || alertItem.rows8W || [];
         }
 
         function windowCount(it, weeks) {
@@ -2193,12 +2225,13 @@
             const sorted = [...items].sort((a, b) => windowCount(b, getActiveAlertWindow(b)) - windowCount(a, getActiveAlertWindow(a)) || b.c2 - a.c2);
             const max = Math.max(...sorted.map(it => windowCount(it, getActiveAlertWindow(it))), 1);
             const allSegments = [
-                { label: 'Last 2 weeks', color: 'var(--r1)', upTo: 2, value: it => it.c2 },
-                { label: '3–4 weeks ago', color: 'var(--r2)', upTo: 4, value: it => it.c4 - it.c2 },
-                { label: '5–8 weeks ago', color: 'var(--r3)', upTo: 8, value: it => it.c8 - it.c4 }
+                { label: 'Last 2 weeks', color: 'var(--r1)', minW: 1, value: (it, w) => windowCount(it, Math.min(w, 2)) },
+                { label: '3–4 weeks ago', color: 'var(--r2)', minW: 3, value: (it, w) => Math.max(0, windowCount(it, Math.min(w, 4)) - windowCount(it, 2)) },
+                { label: '5–8 weeks ago', color: 'var(--r3)', minW: 5, value: (it, w) => Math.max(0, windowCount(it, Math.min(w, 8)) - windowCount(it, 4)) },
+                { label: '9–10 weeks ago', color: 'var(--r4)', minW: 9, value: (it, w) => Math.max(0, windowCount(it, w) - windowCount(it, 8)) }
             ];
             const maxWindowShown = Math.max(...sorted.map(it => getActiveAlertWindow(it)), 2);
-            const legendSegments = allSegments.filter(s => s.upTo <= maxWindowShown);
+            const legendSegments = allSegments.filter(s => s.minW <= maxWindowShown);
 
             const limit = showAllChartRows ? Infinity : RANK_GROUP_LIMIT;
             const groups = [
@@ -2211,9 +2244,9 @@
                 const i = chartItems.push(it) - 1;
                 const w = getActiveAlertWindow(it);
                 const total = windowCount(it, w);
-                const itemSegs = allSegments.filter(s => s.upTo <= w);
-                const bars = itemSegs.filter(s => s.value(it) > 0)
-                    .map(s => `<i style="flex:${s.value(it)} 0 0; background:${s.color}" ${tip(`${s.label}: ${s.value(it)}\n${it.crane} · ${it.failure}`)}></i>`)
+                const itemSegs = allSegments.filter(s => s.minW <= w);
+                const bars = itemSegs.filter(s => s.value(it, w) > 0)
+                    .map(s => `<i style="flex:${s.value(it, w)} 0 0; background:${s.color}" ${tip(`${s.label}: ${s.value(it, w)}\n${it.crane} · ${it.failure}`)}></i>`)
                     .join('');
                 const subText = it.isCond3
                     ? `${craneName(it)} · Last ${w}W`
@@ -2245,7 +2278,8 @@
         }
 
         function renderTrendChart(items) {
-            const labels = analysisResult.recentWeeksLabels.map((w, i) => i === 7 ? 'Latest' : w);
+            const totalW = analysisResult.recentWeeksLabels.length;
+            const labels = analysisResult.recentWeeksLabels.map((w, i) => i === totalW - 1 ? 'Latest' : w);
             const max = Math.max(...items.map(it => Math.max(...it.weekCounts)), 1);
 
             const rows = visibleRows(items).map((it, i) => {
@@ -2255,7 +2289,7 @@
                     return `<span class="cell" ${style} ${tip(`${labels[wi]}: ${v} failure(s)\n${it.crane}\n${it.failure}`)}>${v || ''}</span>`;
                 }).join('');
                 return `
-                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], 8)">
+                    <button class="chart-row" onclick="openAlertDetails(chartItems[${i}], ${totalW})">
                         <span class="row-name"><b>${esc(it.failure)}</b><span>${conditionDots(it)} ${esc(craneName(it))}</span></span>
                         ${cells}
                         <span class="total">${it.weekCounts.reduce((a, v) => a + v, 0)}</span>
@@ -2263,10 +2297,10 @@
             }).join('');
 
             return {
-                help: 'Each square is one week (7 days) across the full 8-week history. Darker = more failures that week.',
+                help: `Each square is one week (7 days) across the full ${totalW}-week history. Darker = more failures that week.`,
                 legend: '',
-                html: `<div class="heat-wrap"><div class="heat">
-                    <div class="chart-row colhead"><span></span>${labels.map(l => `<span>${l}</span>`).join('')}<span class="total">8W</span></div>
+                html: `<div class="heat-wrap"><div class="heat" style="--heat-cols:${totalW}; min-width:${Math.max(820, 270 + totalW * 56 + 64)}px">
+                    <div class="chart-row colhead"><span></span>${labels.map(l => `<span>${l}</span>`).join('')}<span class="total">${totalW}W</span></div>
                     ${rows}
                 </div></div>${moreButton(items.length)}`
             };
