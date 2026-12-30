@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Rev17_2 -->
-    <title>Crane Failure History Analyzer Rev17_2</title>
+    <!-- Rev17_3 -->
+    <title>Crane Failure History Analyzer Rev17_3</title>
     <!-- Offline/Local Backup Data (works on file:// protocol without CORS) -->
     <script src="data/backup_data.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -170,8 +170,9 @@
 
         .heat-wrap { overflow-x: auto; }
         .heat { min-width: 820px; }
-        .heat .chart-row { grid-template-columns: minmax(210px, 270px) repeat(var(--heat-cols, 8), minmax(48px, 1fr)) 54px; gap: 3px; padding: 3px 10px; border-bottom: 0; }
-        .heat .row-name { padding-right: 14px; }
+        .heat .chart-row { grid-template-columns: minmax(210px, 270px) repeat(var(--heat-cols, 8), minmax(44px, 1fr)) 54px; gap: 3px; padding: 3px 10px; border-bottom: 0; }
+        .heat .row-name { padding-right: 14px; position: sticky; left: 0; z-index: 1; background: var(--surface); }
+        .heat button.chart-row:hover .row-name { background: var(--subtle); }
         .heat .colhead { padding-bottom: 8px; text-align: center; }
         .cell { height: 44px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; background: #f4f5f7; }
         .total { text-align: right; font-weight: 700; font-size: 14.5px; }
@@ -330,7 +331,7 @@
         <aside class="side">
             <div class="brand">
                 <strong>Crane Failure</strong>
-                <span>History Analyzer · Rev17_2</span>
+                <span>History Analyzer · Rev17_3</span>
             </div>
             <nav>
                 <button id="tabBtnPriority" class="nav-item active" onclick="switchTab('priority')">
@@ -528,7 +529,7 @@
                         <div class="field"><label for="mainCraneField">Crane / equipment column</label><select id="mainCraneField" onchange="runHighFreqAnalysis()"></select></div>
                         <div class="field"><label for="mainFailureField">Failure type column</label><select id="mainFailureField" onchange="runHighFreqAnalysis()"></select></div>
                         <div class="field">
-                            <label for="cond3PeriodSelect">Condition 3: window</label>
+                            <label for="cond3PeriodSelect">Condition1 : Week</label>
                             <select id="cond3PeriodSelect" onchange="runHighFreqAnalysis()">
                                 <option value="2">Last 2 weeks</option>
                                 <option value="3">Last 3 weeks</option>
@@ -539,10 +540,52 @@
                                 <option value="8">Last 8 weeks</option>
                                 <option value="9">Last 9 weeks</option>
                                 <option value="10">Last 10 weeks</option>
+                                <option value="11">Last 11 weeks</option>
+                                <option value="12">Last 12 weeks</option>
+                                <option value="13">Last 13 weeks</option>
+                                <option value="14">Last 14 weeks</option>
+                                <option value="15">Last 15 weeks</option>
+                                <option value="16">Last 16 weeks</option>
+                                <option value="17">Last 17 weeks</option>
+                                <option value="18">Last 18 weeks</option>
+                                <option value="19">Last 19 weeks</option>
+                                <option value="20">Last 20 weeks</option>
+                                <option value="21">Last 21 weeks</option>
+                                <option value="22">Last 22 weeks</option>
+                                <option value="23">Last 23 weeks</option>
+                                <option value="24">Last 24 weeks</option>
+                                <option value="25">Last 25 weeks</option>
+                                <option value="26">Last 26 weeks</option>
+                                <option value="27">Last 27 weeks</option>
+                                <option value="28">Last 28 weeks</option>
+                                <option value="29">Last 29 weeks</option>
+                                <option value="30">Last 30 weeks</option>
+                                <option value="31">Last 31 weeks</option>
+                                <option value="32">Last 32 weeks</option>
+                                <option value="33">Last 33 weeks</option>
+                                <option value="34">Last 34 weeks</option>
+                                <option value="35">Last 35 weeks</option>
+                                <option value="36">Last 36 weeks</option>
+                                <option value="37">Last 37 weeks</option>
+                                <option value="38">Last 38 weeks</option>
+                                <option value="39">Last 39 weeks</option>
+                                <option value="40">Last 40 weeks</option>
+                                <option value="41">Last 41 weeks</option>
+                                <option value="42">Last 42 weeks</option>
+                                <option value="43">Last 43 weeks</option>
+                                <option value="44">Last 44 weeks</option>
+                                <option value="45">Last 45 weeks</option>
+                                <option value="46">Last 46 weeks</option>
+                                <option value="47">Last 47 weeks</option>
+                                <option value="48">Last 48 weeks</option>
+                                <option value="49">Last 49 weeks</option>
+                                <option value="50">Last 50 weeks</option>
+                                <option value="51">Last 51 weeks</option>
+                                <option value="52">Last 52 weeks</option>
                             </select>
                         </div>
                         <div class="field">
-                            <label for="cond3MinCranes">Condition 3: minimum cranes</label>
+                            <label for="cond3MinCranes">Condition 2 : Multiple cranes</label>
                             <select id="cond3MinCranes" onchange="runHighFreqAnalysis()">
                                 <option value="1">1+ crane</option>
                                 <option value="2">2+ cranes</option>
@@ -558,6 +601,10 @@
                                 <option value="4" selected>4+ failures</option>
                                 <option value="5">5+ failures</option>
                                 <option value="6">6+ failures</option>
+                                <option value="7">7+ failures</option>
+                                <option value="8">8+ failures</option>
+                                <option value="9">9+ failures</option>
+                                <option value="10">10+ failures</option>
                             </select>
                         </div>
                     </div>
@@ -2225,10 +2272,10 @@
             const sorted = [...items].sort((a, b) => windowCount(b, getActiveAlertWindow(b)) - windowCount(a, getActiveAlertWindow(a)) || b.c2 - a.c2);
             const max = Math.max(...sorted.map(it => windowCount(it, getActiveAlertWindow(it))), 1);
             const allSegments = [
-                { label: 'Last 2 weeks', color: 'var(--r1)', minW: 1, value: (it, w) => windowCount(it, Math.min(w, 2)) },
-                { label: '3–4 weeks ago', color: 'var(--r2)', minW: 3, value: (it, w) => Math.max(0, windowCount(it, Math.min(w, 4)) - windowCount(it, 2)) },
-                { label: '5–8 weeks ago', color: 'var(--r3)', minW: 5, value: (it, w) => Math.max(0, windowCount(it, Math.min(w, 8)) - windowCount(it, 4)) },
-                { label: '9–10 weeks ago', color: 'var(--r4)', minW: 9, value: (it, w) => Math.max(0, windowCount(it, w) - windowCount(it, 8)) }
+                { label: () => 'Last 2 weeks', color: 'var(--r1)', minW: 1, value: (it, w) => windowCount(it, Math.min(w, 2)) },
+                { label: (w) => w <= 3 ? '3 weeks ago' : '3–4 weeks ago', color: 'var(--r2)', minW: 3, value: (it, w) => Math.max(0, windowCount(it, Math.min(w, 4)) - windowCount(it, 2)) },
+                { label: (w) => w <= 5 ? '5 weeks ago' : `5–${Math.min(w, 8)} weeks ago`, color: 'var(--r3)', minW: 5, value: (it, w) => Math.max(0, windowCount(it, Math.min(w, 8)) - windowCount(it, 4)) },
+                { label: (w) => w <= 9 ? '9 weeks ago' : `9–${w} weeks ago`, color: 'var(--r4)', minW: 9, value: (it, w) => Math.max(0, windowCount(it, w) - windowCount(it, 8)) }
             ];
             const maxWindowShown = Math.max(...sorted.map(it => getActiveAlertWindow(it)), 2);
             const legendSegments = allSegments.filter(s => s.minW <= maxWindowShown);
@@ -2246,7 +2293,7 @@
                 const total = windowCount(it, w);
                 const itemSegs = allSegments.filter(s => s.minW <= w);
                 const bars = itemSegs.filter(s => s.value(it, w) > 0)
-                    .map(s => `<i style="flex:${s.value(it, w)} 0 0; background:${s.color}" ${tip(`${s.label}: ${s.value(it, w)}\n${it.crane} · ${it.failure}`)}></i>`)
+                    .map(s => `<i style="flex:${s.value(it, w)} 0 0; background:${s.color}" ${tip(`${s.label(w)}: ${s.value(it, w)}\n${it.crane} · ${it.failure}`)}></i>`)
                     .join('');
                 const subText = it.isCond3
                     ? `${craneName(it)} · Last ${w}W`
@@ -2272,7 +2319,7 @@
 
             return {
                 help: 'Each bar shows failures within that alert\'s active detection window. Darker = more recent.',
-                legend: legendSegments.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join(''),
+                legend: legendSegments.map(s => `<span><i style="background:${s.color}"></i>${s.label(maxWindowShown)}</span>`).join(''),
                 html: `<div class="rank">${body}</div>${more}`
             };
         }
@@ -2299,7 +2346,7 @@
             return {
                 help: `Each square is one week (7 days) across the full ${totalW}-week history. Darker = more failures that week.`,
                 legend: '',
-                html: `<div class="heat-wrap"><div class="heat" style="--heat-cols:${totalW}; min-width:${Math.max(820, 270 + totalW * 56 + 64)}px">
+                html: `<div class="heat-wrap"><div class="heat" style="--heat-cols:${totalW}; min-width:${Math.max(820, 270 + totalW * 48 + 64)}px">
                     <div class="chart-row colhead"><span></span>${labels.map(l => `<span>${l}</span>`).join('')}<span class="total">${totalW}W</span></div>
                     ${rows}
                 </div></div>${moreButton(items.length)}`
